@@ -75,7 +75,7 @@ class AgentOrchestrator:
     ) -> OrchestrationResult:
         """Run the complete CP2 Agent pipeline for one Chat request."""
 
-        history = self._read_history(request.session_id)
+        history = self._read_history(request.session_id, request.query)
         plan = self._resolve_query_plan(request, query_plan, history)
         policy = self.policy_router.route(plan)
         subquery_routing = (
@@ -128,9 +128,11 @@ class AgentOrchestrator:
                 continue
         return self.citation_checker.validate(answer, citations, typed_evidence)
 
-    def _read_history(self, session_id: str | None) -> list[dict[str, Any]]:
+    def _read_history(self, session_id: str | None, query: str = "") -> list[dict[str, Any]]:
         if not settings.MEMORY_ENABLED or not session_id:
             return []
+        if hasattr(self.memory, "get_context_messages"):
+            return self.memory.get_context_messages(session_id, query)
         return self.memory.get_messages(session_id)
 
     def _resolve_query_plan(

@@ -31,6 +31,8 @@ class AuditService:
     ) -> None:
         """Saves audit record to SQLite database."""
         try:
+            from agent.authz.context import current_access_context
+            context = current_access_context.get()
             self.store.add_record(
                 trace_id=trace_id,
                 session_id=session_id,
@@ -38,6 +40,8 @@ class AuditService:
                 assistant_answer=answer,
                 status=status,
                 latency_ms=latency_ms,
+                tenant_id=context.tenant_id,
+                user_id=context.user_id,
             )
         except Exception as e:
             logger.error(f"Failed to save audit history: {e}")

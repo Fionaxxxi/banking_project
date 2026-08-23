@@ -42,7 +42,7 @@ def test_persistent_memory_restores_from_data_persistence() -> None:
         agent_2.audit_service.store = store
 
         # memory_2 initially has no session in RAM
-        assert "persistent-session-999" not in memory_2._sessions
+        assert not any(key.endswith(":persistent-session-999") for key in memory_2._sessions)
 
         # get_messages should trigger fallback to ChatHistoryStore in data-persistence
         recovered_messages = memory_2.get_messages(session_id)

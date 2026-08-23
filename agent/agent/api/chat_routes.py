@@ -66,6 +66,22 @@ def clear_chat_memory(
 
 
 
+@router.get("/chat/memory/profile")
+def memory_profile(agent: Agent = Depends(get_agent)) -> dict:
+    return agent.memory.get_user_profile() if hasattr(agent.memory, "get_user_profile") else {}
+
+
+@router.get("/chat/memory/facts")
+def memory_facts(agent: Agent = Depends(get_agent)) -> list[dict]:
+    return agent.memory.list_long_term_facts() if hasattr(agent.memory, "list_long_term_facts") else []
+
+
+@router.delete("/chat/memory/facts/{fact_id}")
+def forget_memory_fact(fact_id: int, agent: Agent = Depends(get_agent)) -> dict:
+    removed = agent.memory.forget_fact(fact_id) if hasattr(agent.memory, "forget_fact") else 0
+    return {"status": "ok" if removed else "not_found", "fact_id": fact_id}
+
+
 @router.get("/tools")
 def list_available_tools(
     agent: Agent = Depends(get_agent),

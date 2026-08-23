@@ -440,8 +440,11 @@ class Agent:
         assistant_content = response.answer or response.message
         if not assistant_content:
             return
-        self.memory.add_message(session_id, "user", query)
-        self.memory.add_message(session_id, "assistant", assistant_content)
+        if hasattr(self.memory, "save_turn"):
+            self.memory.save_turn(session_id, query, assistant_content)
+        else:
+            self.memory.add_message(session_id, "user", query)
+            self.memory.add_message(session_id, "assistant", assistant_content)
 
     def _map_run_result(
         self,
@@ -662,4 +665,8 @@ class Agent:
 
     def get_history(self, limit: int = 50) -> list[dict]:
         """Return persisted audit records (not ConversationMemory messages)."""
-        return self.audit_service.store.get_records(limit)
+        from agent.authz.context import current_access_context
+        context = current_access_context.get()
+        return self.audit_service.store.get_records(
+            limit, tenant_id=context.tenant_id, user_id=context.user_id
+        )

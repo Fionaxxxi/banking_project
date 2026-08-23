@@ -103,6 +103,17 @@ class Settings(BaseModel):
         default_factory=lambda: _env_int("MAX_MEMORY_MESSAGES", 10),
         ge=1,
     )
+    LONG_TERM_MEMORY_ENABLED: bool = _env_bool("LONG_TERM_MEMORY_ENABLED", True)
+    MEMORY_SUMMARY_TRIGGER_MESSAGES: int = Field(
+        default_factory=lambda: _env_int("MEMORY_SUMMARY_TRIGGER_MESSAGES", 8), ge=4
+    )
+    MEMORY_SUMMARY_KEEP_MESSAGES: int = Field(
+        default_factory=lambda: _env_int("MEMORY_SUMMARY_KEEP_MESSAGES", 4), ge=2
+    )
+    MEMORY_RECALL_TOP_K: int = Field(
+        default_factory=lambda: _env_int("MEMORY_RECALL_TOP_K", 5), ge=1, le=20
+    )
+
     MAX_AGENT_ITERATIONS: int = Field(
         default_factory=lambda: _env_int("MAX_AGENT_ITERATIONS", 5),
         ge=1,
