@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -272,6 +273,8 @@ class SearchTool(BaseTool):
 
         try:
             normalized_query = query.strip()
+            retrieval_query = self._expand_financial_acronyms(normalized_query)
+            filters = self._apply_explicit_source_scope(normalized_query, filters)
             use_reranker = self.reranker is not None and mode in self.rerank_modes
             candidate_limit = (
                 self.retrieval_orchestrator.config.fusion_candidate_limit
@@ -285,11 +288,11 @@ class SearchTool(BaseTool):
             observation = default_observation(mode)
             if self.retrieval_orchestrator is None:
                 raw_results = self._search_internal(
-                    normalized_query, candidate_k, mode, filters
+                    retrieval_query, candidate_k, mode, filters
                 )
             else:
                 raw_results, observation = self.retrieval_orchestrator.search(
-                    query=normalized_query,
+                    query=retrieval_query,
                     candidate_k=candidate_k,
                     requested_top_k=top_k,
                     mode=mode,
@@ -301,8 +304,37 @@ class SearchTool(BaseTool):
             results = self._normalize_results(
                 raw_results, filters, float(min_score)
             )
+            protected_exact: List[Dict] = []
+            exact_terms = {term.lower() for term in re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,9}(?![A-Za-z0-9])", normalized_query)}
+            if len(exact_terms) >= 2:
+                # Match both acronyms and their standard long forms. Official
+                # reports often spell out LCR/NSFR instead of repeating them.
+                aliases = {
+                    "lcr": ("lcr", "liquidity coverage ratio"),
+                    "nsfr": ("nsfr", "net stable funding ratio"),
+                    "cet1": ("cet1", "common equity tier 1"),
+                    "npl": ("npl", "non-performing loan"),
+                    "roe": ("roe", "return on equity"),
+                }
+                protected_exact = [
+                    item for item in results
+                    if sum(
+                        any(alias in str(item.get("chunk_text", "")).lower()
+                            for alias in aliases.get(term, (term,)))
+                        for term in exact_terms
+                    ) >= 2
+                ][:2]
             if use_reranker and results:
                 results = self._rerank(normalized_query, results, trace)
+            if protected_exact:
+                merged: List[Dict] = []
+                seen = set()
+                for item in protected_exact + results:
+                    key = (item.get("doc_id"), item.get("chunk_index"), item.get("chunk_id"))
+                    if key not in seen:
+                        seen.add(key)
+                        merged.append(item)
+                results = merged
 
             if results:
                 results = self._parent_diversify_and_expand(results, top_k)
@@ -406,7 +438,7 @@ class SearchTool(BaseTool):
         # Rule 2: Force at least 30% of top_k results to be non-pool documents (if available)
         non_pool_quota = max(1, math.ceil(top_k * 0.30)) if len(scored_results) >= top_k else 0
         non_pool_items = [r for r in scored_results if not r["_is_in_pool"]]
-        
+
         selected_non_pool = non_pool_items[:non_pool_quota]
         selected_non_pool_ids = {r.get("chunk_id") for r in selected_non_pool}
 
@@ -415,7 +447,7 @@ class SearchTool(BaseTool):
         final_selected = selected_non_pool + remaining_candidates[:needed_remaining]
 
         final_selected.sort(key=lambda x: x["_weighted_score"], reverse=True)
-        
+
         clean_results = []
         for item in final_selected:
             res = dict(item)
@@ -535,11 +567,17 @@ class SearchTool(BaseTool):
 
     def _bm25_search(self, query: str, top_k: int, filters: Dict) -> List[Dict]:
         try:
-            hits = self.bm25_index.search(query, top_k=top_k)
+            retrieval_limit = (
+                self.bm25_index.chunk_count
+                if filters.get("doc_ids") or filters.get("doc_id")
+                else top_k
+            )
+            hits = self.bm25_index.search(query, top_k=retrieval_limit)
         except Exception as e:
             raise RetrievalError(f"bm25_search_failed: {e}") from e
 
         rows = []
+        document_meta_cache: Dict[str, Dict] = {}
         for hit in hits:
             doc_id = hit.get("doc_id")
             chunk_index = hit.get("chunk_index")
@@ -552,7 +590,10 @@ class SearchTool(BaseTool):
                 "bm25_score": hit.get("score", 0.0),
             }
 
-            doc_meta = self._load_document_meta(str(doc_id))
+            doc_key = str(doc_id)
+            if doc_key not in document_meta_cache:
+                document_meta_cache[doc_key] = self._load_document_meta(doc_key)
+            doc_meta = document_meta_cache[doc_key]
             if not _matches_filters(row, filters, doc_meta):
                 continue
             rows.append(row)
@@ -563,6 +604,60 @@ class SearchTool(BaseTool):
             row["bm25_score"] = score
 
         return rows
+
+    @staticmethod
+    def _expand_financial_acronyms(query: str) -> str:
+        """Append standard English terms for common financial acronyms."""
+        expansions = {
+            "LCR": "liquidity coverage ratio",
+            "NSFR": "net stable funding ratio",
+            "CET1": "Common Equity Tier 1 capital ratio",
+            "NPL": "non-performing loan ratio",
+            "ROE": "return on equity",
+        }
+        found = {
+            term
+            for term in re.findall(
+                r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,9}(?![A-Za-z0-9])",
+                query,
+            )
+        }
+        additions = [expansions[term] for term in expansions if term in found]
+        return " ".join([query, *additions]).strip()
+
+    def _apply_explicit_source_scope(self, query: str, filters: Dict) -> Dict:
+        """Restrict retrieval when a user explicitly names a document source.
+
+        Uppercase source names such as ECB are matched against document titles.
+        The inferred scope is later intersected with the caller ACL.
+        """
+        if filters.get("doc_ids") or filters.get("doc_id"):
+            return filters
+        acronyms = {
+            term.lower()
+            for term in re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,9}(?![A-Za-z0-9])", query)
+        }
+        if not acronyms:
+            return filters
+        matches = []
+        for path in self.documents_dir.glob("*.json"):
+            meta = self._load_document_meta(path.stem)
+            title = " ".join(
+                str(meta.get(key, ""))
+                for key in ("title", "filename", "source", "source_url")
+            ).lower()
+            if any(
+                re.search(
+                    rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", title
+                )
+                for term in acronyms
+            ):
+                matches.append(path.stem)
+        if not matches:
+            return filters
+        scoped = dict(filters)
+        scoped["doc_ids"] = matches
+        return scoped
 
     def _validate_params(
         self,
@@ -692,7 +787,13 @@ class SearchTool(BaseTool):
             parent = str(row.get("parent_text") or "").strip()
             context = child
             if parent and parent != child:
-                context = parent[:1800]
+                # Keep the precisely matched child first. Parent context is
+                # supplementary and must never displace the evidence itself.
+                remaining = max(0, 1800 - len(child) - 24)
+                context = (
+                    f"Matched passage:\n{child}\n\nSection context:\n"
+                    f"{parent[:remaining]}"
+                )
             if heading and heading not in context[:200]:
                 context = f"章节：{heading}\n\n{context}"
             row["matched_chunk_text"] = child

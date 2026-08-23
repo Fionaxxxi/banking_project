@@ -558,7 +558,9 @@ class Agent:
         if run_result.stop_reason == StopReason.NO_RELEVANT_CONTEXT:
             return (
                 StatusCode.NO_RELEVANT_CONTEXT,
-                run_result.message or "当前知识库没有足够信息回答该问题。",
+                ("我已理解你的问题，但当前可访问的知识库和附件中没有检索到足够的可靠证据，"
+                    "因此暂时无法给出有依据的结论。你可以上传相关金融报告、缩小问题范围，"
+                    "或在知识库完成同步后重试。"),
                 "quality_gate",
             )
         if run_result.stop_reason == StopReason.LLM_ERROR:
@@ -629,6 +631,13 @@ class Agent:
             answer="",
             message=message,
             citations=[],
+            retrieval_metrics=(
+                self._build_retrieval_metrics(
+                    [], retrieval_count, top_k, retrieval_mode
+                )
+                if status == StatusCode.NO_RELEVANT_CONTEXT
+                else {}
+            ),
         )
         self._log_result(
             response=response,

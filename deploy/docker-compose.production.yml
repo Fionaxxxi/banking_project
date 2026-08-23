@@ -45,8 +45,10 @@ services:
       HF_HOME: /root/.cache/huggingface
       MILVUS_HOST: host.docker.internal
       MILVUS_PORT: "19530"
+      AUTHZ_DB_PATH: /app/data-persistence/data/authz.sqlite3
     volumes:
       - agent_hf_cache:/root/.cache/huggingface
+      - ../data-persistence/data:/app/data-persistence/data
     depends_on:
       - postgres
       - redis

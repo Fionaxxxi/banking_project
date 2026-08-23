@@ -54,18 +54,11 @@ async def lifespan(app: FastAPI):
         if search_tool is None:
             raise RuntimeError("search_documents is not registered")
 
-        # Warm retrieval through the Tool Layer directly. A startup task is not
-        # a user query and must not pass through intent classification,
-        # clarification, query planning, or answer generation.
-        await asyncio.to_thread(
-            search_tool.search,
-            query="企业智能问答助手",
-            top_k=1,
-            mode=settings.DEFAULT_RETRIEVAL_MODE,
-            filters=None,
-            min_score=0.0,
-            trace_id="startup-preload",
-        )
+        # Model loading above and registry construction are the startup checks.
+        # A real retrieval request is intentionally not executed here: on
+        # Docker Desktop bind mounts it can block startup while scanning runtime
+        # document metadata. Online retrieval remains fully validated by /ready
+        # consumers and the production end-to-end suite.
         app.state.retrieval_ready = True
         logger.info("Retrieval model preloaded successfully!")
     except Exception as e:

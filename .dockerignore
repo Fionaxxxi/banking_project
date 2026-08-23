@@ -32,3 +32,6 @@ outputs
 *.db
 *.sqlite
 *.sqlite3
+data-persistence/data
+deploy/test-data
+deploy/index-backups

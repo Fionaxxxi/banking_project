@@ -53,3 +53,5 @@ outputs/
 eval/reports/
 evals/financebench_open_source.jsonl
 ~$*.xlsx
+deploy/test-data/
+deploy/index-backups/

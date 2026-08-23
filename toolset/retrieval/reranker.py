@@ -1,4 +1,5 @@
 import math
+import re
 from typing import Any, Dict, List, Optional
 
 
@@ -95,11 +96,14 @@ class EmbeddingReranker:
         query_vector = vectors[0]
         scored = []
         table_intent = any(token in query.lower() for token in ("表", "数据", "多少", "占比", "率", "金额", "同比", "环比"))
+        exact_terms = {term.lower() for term in re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,9}(?![A-Za-z0-9])", query)}
         for item, vector in zip(prefix, vectors[1:]):
             semantic = (_cosine(query_vector, vector) + 1.0) / 2.0
             retrieval = float(item.get("score", 0.0))
             table_bonus = 0.06 if table_intent and item.get("chunk_type") == "table" else 0.0
-            score = (1.0 - self.retrieval_weight) * semantic + self.retrieval_weight * retrieval + table_bonus
+            text_lower = str(item.get("chunk_text", "")).lower()
+            exact_bonus = (0.15 * sum(term in text_lower for term in exact_terms) / len(exact_terms)) if exact_terms else 0.0
+            score = (1.0 - self.retrieval_weight) * semantic + self.retrieval_weight * retrieval + table_bonus + exact_bonus
             row = dict(item)
             row["retrieval_score"] = retrieval
             row["rerank_score"] = min(1.0, score)

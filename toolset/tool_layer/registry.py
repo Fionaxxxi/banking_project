@@ -83,7 +83,7 @@ def _build_default_search_tool() -> SearchTool:
         bm25_path=os.getenv("RETRIEVAL_BM25_PATH"),
         collection_name=os.getenv("RETRIEVAL_COLLECTION", "doc_chunks"),
         reranker=reranker,
-        rerank_top_n=20,
+        rerank_top_n=_env_int("RERANK_TOP_N", 10, minimum=5, maximum=50),
         rerank_modes={"hybrid"},
         retrieval_orchestrator=orchestrator,
         backend_timeout_seconds=_env_int(

@@ -629,7 +629,7 @@ Deep Research 提供 provider-neutral 的 `WEB_SEARCH_ENDPOINT`，但当前生�
 .\deploy\retrieval_eval.ps1 -Mode bm25 -TopK 5
 ```
 
-2026-08-23 当前 Hybrid 结果：Recall@5 100%、MRR 0.74、5/5 通过。新增层级切片、表格行组、父级展开、中英分析器和权限映射相关回归测试，与既有检索/权限测试合计 32/32 通过；Agent 全量测试同步提升为 316/316 通过。
+2026-08-23 当前 Hybrid 结果：Recall@5 100%、MRR 0.74、5/5 通过。新增层级切片、表格行组、父级展开、中英分析器和权限映射相关回归测试，与既有检索/权限测试合计 32/32 通过；Agent 全量测试同步提升为 323/323 通过。
 
 #### FinanceBench 金融检索基准
 
@@ -1356,3 +1356,39 @@ MEMORY_RECALL_TOP_K=5
 ### 验证结果
 
 长期记忆定向测试覆盖用户画像、跨会话召回、摘要注入、事实版本更新、主动遗忘、过期清理、同 session_id 跨用户隔离以及管理 API 身份隔离，结果为 8/8 通过。Agent 全量测试共 322 项；首次恢复回归为 318/322，剩余 4 项均为恢复候选中的中文提示编码问题，修复后对应测试 4/4 通过。
+
+
+## 21. 官方金融 PDF 在线验收
+
+为验证真实金融长文档、PDF 解析、Parent-Child、金融缩写检索、答案溯源和权限隔离，已选取并导入两份官方公开报告：
+
+- BIS《Basel III Monitoring Report》，官方地址：`https://www.bis.org/bcbs/publ/d609.pdf`，解析后 69 个语义/表格块。
+- ECB《Annual Report on supervisory activities 2025》，官方地址：`https://www.bankingsupervision.europa.eu/press/other-publications/annual-report/pdf/ssm.ar2025~6ee989dc7e.en.pdf`，解析后 388 个语义/表格块。
+- 测试 PDF 仅保存在本地忽略目录 `deploy/test-data/financial-pdfs`，不进入 Git，也不进入 Docker 构建上下文。
+- 解析后的文档、BM25 索引和 ACL SQLite 统一持久化到 `data-persistence/data`，容器重建后仍可访问。
+
+### 21.1 本轮发现并修复的问题
+
+1. 证据不足不再向用户暴露 `no_valid_evidence` 等内部状态码；改为可执行的友好提示，并返回知识源命中率 0。
+2. 中英紧邻文本（如“根据ECB”“LCR和NSFR”）改用 ASCII 边界识别，避免 Python Unicode 单词边界漏识别金融缩写。
+3. 用户明确点名 ECB 等来源时，按文档标题推断检索范围；推断结果仍与 JWT/ACL 白名单取交集，不能扩大权限。
+4. LCR、NSFR、CET1、NPL、ROE 自动补充标准英文全称，提升中文问题对英文金融报告的关键词召回。
+5. BM25 在文档范围过滤时扩大候选，并缓存单次查询的文档元数据，避免同一 PDF 被重复读取数百次。
+6. 重排保护同时识别缩写和英文全称，确保包含精确指标的候选不会被语义重排丢弃。
+7. Parent-Child 展开改为“精确 Child 在前、Parent 作为有界补充”，防止超长父章节截断掉真正证据。
+8. 启动阶段只预热模型并校验工具注册，不再执行可能受 Milvus 或 Windows 绑定挂载影响的真实搜索；在线 hybrid 能力保持不变。
+
+### 21.2 真实在线结果
+
+在线问题：`根据ECB 2025监管年报，重要机构的LCR和NSFR分别是多少？`
+
+验收结果：
+
+- HTTP 200，业务状态 `success`。
+- 回答：重要机构（SIs）的 LCR 为 157%，NSFR 为 126%。
+- 引用：ECB PDF `upload-8fefeabe21d7458abafe13240ddd6fec::chunk_29`。
+- 引用片段同时包含 `liquidity coverage ratio ... 157%` 与 `net stable funding ratio ... 126%`。
+- 本轮总耗时约 24.49 秒；知识源命中率 100%；引用文档数 1。
+- Agent 自动化测试 323/323 通过；工具层测试 19/19 通过。
+
+该结果验证了 PDF 导入、语义切分、金融缩写扩展、来源限定、混合召回、重排保护、Parent-Child 上下文、权限过滤、答案生成、命中率和引用溯源的完整在线链路。
