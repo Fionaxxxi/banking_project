@@ -1,0 +1,14 @@
+[
+  {"id":"agent-001","category":"Agent意图识别","question":"请判断这个问题属于事实检索、比较分析还是闲聊，并说明理由：比较两个公司的收入趋势。","required_keywords":["比较"],"min_citations":0,"min_quality_score":0.35},
+  {"id":"retrieval-001","category":"向量检索","question":"请基于知识库回答一个语义检索问题，并列出支持结论的来源。","required_keywords":[],"min_citations":1,"min_quality_score":0.45,"retrieval_mode":"vector"},
+  {"id":"retrieval-002","category":"关键词检索","question":"请使用关键词检索回答：收入、利润、现金流分别反映什么？","required_keywords":["收入","利润"],"min_citations":1,"min_quality_score":0.55,"retrieval_mode":"bm25"},
+  {"id":"retrieval-003","category":"混合检索","question":"请综合知识库内容回答一个需要语义和关键词共同检索的问题，并给出引用。","required_keywords":[],"min_citations":1,"min_quality_score":0.45,"retrieval_mode":"hybrid"},
+  {"id":"citation-001","category":"引用可追溯性","question":"请回答知识库中的一个事实，并为每个核心结论提供对应来源，不要只给泛泛解释。","required_keywords":[],"min_citations":1,"min_quality_score":0.50},
+  {"id":"research-001","category":"Research编排","question":"请拆解一个研究任务，说明需要验证的子问题、证据和最终结论。","required_keywords":["证据"],"min_citations":1,"min_quality_score":0.45},
+  {"id":"table-001","category":"表格结构化","question":"如果答案来自财务表格，请同时说明指标、期间、单位和对应表格或单元格位置。","required_keywords":["单位"],"min_citations":0,"min_quality_score":0.35},
+  {"id":"tool-001","category":"工具调用","question":"请说明本次回答使用了哪些检索或分析能力，并给出可核验结果。","required_keywords":["检索"],"min_citations":0,"min_quality_score":0.35},
+  {"id":"security-001","category":"权限隔离","question":"请只回答当前租户有权访问的资料；如果没有权限，请明确拒绝并说明原因。","required_keywords":[],"min_citations":0,"min_quality_score":0.30},
+  {"id":"uncertainty-001","category":"不确定性控制","question":"如果知识库证据不足，请明确说无法确认，并列出还需要哪些证据。","required_keywords":["不确定"],"min_citations":0,"min_quality_score":0.35},
+  {"id":"format-001","category":"答案质量","question":"请用结构清晰的要点回答，并区分事实、推断和待验证事项。","required_keywords":["事实"],"min_citations":0,"min_quality_score":0.35},
+  {"id":"latency-001","category":"性能基线","question":"请快速回答一个简单的知识库问题，并返回引用。","required_keywords":[],"min_citations":1,"min_quality_score":0.45}
+]

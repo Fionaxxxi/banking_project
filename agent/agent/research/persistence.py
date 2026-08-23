@@ -1,0 +1,37 @@
+from __future__ import annotations
+import json, sqlite3, threading
+from .schemas import ResearchJob, ResearchEvent
+
+
+class ResearchRepository:
+    """Persistence contract usable by PostgreSQL/Redis adapters and local SQLite."""
+    def save(self, job: ResearchJob) -> ResearchJob: raise NotImplementedError
+    def get(self, research_id: str) -> ResearchJob | None: raise NotImplementedError
+    def emit(self, event: ResearchEvent) -> None: raise NotImplementedError
+
+
+class SQLiteResearchStore(ResearchRepository):
+    def __init__(self, path: str = ":memory:"):
+        self.db = sqlite3.connect(path, check_same_thread=False); self.lock = threading.RLock()
+        self.db.execute("create table if not exists research_jobs(id text primary key, payload text not null)")
+        self.db.execute("create table if not exists research_events(id integer primary key autoincrement, research_id text, payload text not null)"); self.db.commit()
+    def save(self, job):
+        with self.lock:
+            job.version += 1; self.db.execute("insert or replace into research_jobs values (?, ?)", (job.research_id, job.model_dump_json())); self.db.commit(); return job
+    def get(self, research_id):
+        row = self.db.execute("select payload from research_jobs where id=?", (research_id,)).fetchone(); return ResearchJob.model_validate_json(row[0]) if row else None
+    def emit(self, event):
+        with self.lock: self.db.execute("insert into research_events(research_id,payload) values (?,?)", (event.research_id, event.model_dump_json())); self.db.commit()
+    def list_events(self, research_id):
+        return [ResearchEvent.model_validate_json(row[0]) for row in self.db.execute("select payload from research_events where research_id=? order by id", (research_id,)).fetchall()]
+
+
+class ResearchQueue:
+    def __init__(self): self._queue: asyncio.Queue[str] | None = None
+    def _get(self):
+        import asyncio
+        if self._queue is None: self._queue = asyncio.Queue()
+        return self._queue
+    async def enqueue(self, research_id: str): await self._get().put(research_id)
+    async def acquire(self) -> str: return await self._get().get()
+    def done(self): self._get().task_done()

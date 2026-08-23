@@ -1,0 +1,26 @@
+[
+  {
+    "id": "qa-001",
+    "category": "事实检索",
+    "question": "根据当前知识库，列出一个可核验的核心事实。",
+    "required_keywords": [],
+    "min_citations": 1,
+    "min_quality_score": 0.45
+  },
+  {
+    "id": "qa-002",
+    "category": "证据引用",
+    "question": "请回答一个与知识库内容相关的问题，并给出来源引用。",
+    "required_keywords": [],
+    "min_citations": 1,
+    "min_quality_score": 0.45
+  },
+  {
+    "id": "qa-003",
+    "category": "边界与不确定性",
+    "question": "如果知识库没有足够证据，请明确说明不确定性，不要编造结论。",
+    "required_keywords": ["不确定"],
+    "min_citations": 0,
+    "min_quality_score": 0.35
+  }
+]

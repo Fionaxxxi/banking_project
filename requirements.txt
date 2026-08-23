@@ -1,0 +1,37 @@
+# Unified dependencies for AI-QA-Assistant Python backend layers
+
+# System / Compatibility
+setuptools<70
+marshmallow<4.0.0
+
+# FastAPI / Web Server (Agent Layer)
+fastapi
+uvicorn
+pydantic
+httpx
+openai
+
+# Database & Vector DB (Data Persistence Layer)
+pymilvus==2.3.7
+
+# RAG & Document Pipeline (Data Pipeline Layer)
+rank-bm25
+jieba
+nltk
+scikit-learn
+PyMuPDF
+python-docx
+pywin32; sys_platform == "win32"
+olefile
+python-pptx
+beautifulsoup4
+openpyxl
+sentence-transformers
+modelscope
+python-dotenv>=1.0,<2
+
+# Testing
+pytest
+PyJWT>=2.8,<3
+psycopg[binary]>=3.1,<4
+redis>=5,<6

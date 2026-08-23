@@ -1,0 +1,10 @@
+{
+  "confluence": {
+    "users": {"atlassian-account-id": "local-user-id"},
+    "groups": {"confluence-group-name": "local-department-id"}
+  },
+  "feishu": {
+    "users": {"feishu-open-id": "local-user-id"},
+    "groups": {"feishu-department-or-group-id": "local-department-id"}
+  }
+}

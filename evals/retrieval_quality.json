@@ -1,0 +1,7 @@
+[
+  {"id":"api-contract","query":"POST /api/chat 的接口契约和当前阶段是什么？","expected_titles":["API_CONTRACT"],"tags":["keyword","local"]},
+  {"id":"query-understanding","query":"Query Understanding 组件的主要目的和组成是什么？","expected_titles":["query_understanding","cp1_cp2_architecture_overview"],"tags":["semantic","local"]},
+  {"id":"tool-executor","query":"ToolExecutor 工具执行器如何验证参数、调用工具并返回结果？","expected_titles":["tool_executor","cp1_cp2_architecture_overview","interface_contract"],"tags":["hybrid","local"]},
+  {"id":"evidence-gate","query":"Evidence Gate 怎样检查证据是否足够覆盖用户问题？","expected_titles":["evidence_gate","cp1_cp2_architecture_overview","interface_contract"],"tags":["hybrid","local"]},
+  {"id":"intent","query":"Intent Classifier 意图分类器负责识别哪些请求类型？","expected_titles":["intent_classifier"],"tags":["hybrid","local"]}
+]
