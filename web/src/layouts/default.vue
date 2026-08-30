@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { $fetch } from 'ofetch'
 import type { DropdownMenuItem } from '@nuxt/ui'
@@ -21,6 +21,11 @@ await fetchSession()
 await fetchChats()
 
 const topics = ref<any[]>([])
+const pendingApprovalCount = ref(0)
+async function loadPendingApprovals() {
+  if (!loggedIn.value) { pendingApprovalCount.value = 0; return }
+  try { const rows: any[] = await $fetch('/api/research/approvals'); pendingApprovalCount.value = rows.length } catch { pendingApprovalCount.value = 0 }
+}
 async function loadTopics() {
   try {
     topics.value = await $fetch('/api/topics')
@@ -29,6 +34,20 @@ async function loadTopics() {
   }
 }
 await loadTopics()
+
+async function handleTopicsChanged(event: Event) {
+  await loadTopics()
+  await fetchChats()
+
+  const topicId = (event as CustomEvent<{ topicId?: string }>).detail?.topicId
+  if (topicId) {
+    expandedTopics.value = new Set([...expandedTopics.value, topicId])
+  }
+}
+
+let approvalTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => { window.addEventListener('bank-agent:topics-changed', handleTopicsChanged); loadPendingApprovals(); approvalTimer = setInterval(loadPendingApprovals, 15000) })
+onUnmounted(() => { window.removeEventListener('bank-agent:topics-changed', handleTopicsChanged); if (approvalTimer) clearInterval(approvalTimer) })
 
 const sidebarOpen = ref(false)
 const searchOpen = ref(false)
@@ -48,6 +67,7 @@ useFavorites()
 watch(loggedIn, () => {
   fetchChats()
   loadTopics()
+  loadPendingApprovals()
   sidebarOpen.value = false
 })
 
@@ -271,6 +291,10 @@ defineShortcuts({
             label: 'Favorites',
             to: '/favorites',
             icon: 'i-lucide-star'
+          }, {
+            label: pendingApprovalCount ? `Approvals (${pendingApprovalCount})` : 'Approvals',
+            to: '/approvals',
+            icon: 'i-lucide-clipboard-check'
           }]"
           :collapsed="collapsed"
           orientation="vertical"

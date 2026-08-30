@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { randomUUID } from 'node:crypto'
 import type { UIMessage } from 'ai'
 import { createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import { z } from 'zod'
@@ -62,13 +63,20 @@ export default defineHandler(async (event) => {
 
   const abortController = new AbortController()
   event.runtime?.node?.req?.on('close', () => abortController.abort())
+  const assistantMessageId = `assistant-${randomUUID()}`
 
   const stream = createUIMessageStream({
+    // Persistence mode keeps browser and database message IDs identical.
+    originalMessages: messages,
+    generateId: () => assistantMessageId,
     onError: (err: any) => {
       console.error('[web-stream] onError occurred:', err)
       return err.message || 'An error occurred.'
     },
     execute: async ({ writer }) => {
+      // Propagate the persisted assistant ID before any content chunks.
+      // Otherwise the browser creates a temporary ID until the page reloads.
+      writer.write({ type: 'start', messageId: assistantMessageId })
       try {
         console.log("[DEBUG queryText]", queryText)
 
@@ -101,26 +109,28 @@ export default defineHandler(async (event) => {
         if (body.mode === 'deep_research') {
           const created = await fetch(`${agentBase}/api/research/jobs`, {
             method: 'POST', headers: agentHeaders,
-            body: JSON.stringify({ query: queryText, source_scope: ['local'], require_approval: false }),
+            body: JSON.stringify({ query: queryText, source_scope: ['local'], require_approval: true, require_evidence_approval: true, require_report_approval: true }),
             signal: abortController.signal
           })
           if (!created.ok) throw new Error(`Failed to create research job: ${created.statusText}`)
-          let job: any = await created.json()
-          writer.write({ type: 'data-research-progress', data: { researchId: job.research_id, status: job.status, message: '研究任务已创建' } })
-          while (!['completed', 'failed', 'cancelled'].includes(job.status)) {
-            await new Promise(resolve => setTimeout(resolve, 500))
-            const polled = await fetch(`${agentBase}/api/research/jobs/${job.research_id}`, { headers: agentHeaders, signal: abortController.signal })
-            if (!polled.ok) throw new Error(`Failed to poll research job: ${polled.statusText}`)
-            job = await polled.json()
-            writer.write({ type: 'data-research-progress', data: { researchId: job.research_id, status: job.status, message: `研究状态：${job.status}` } })
-          }
-          const evidenceRes = await fetch(`${agentBase}/api/research/jobs/${job.research_id}/evidence`, { headers: agentHeaders, signal: abortController.signal })
-          const evidence = evidenceRes.ok ? await evidenceRes.json() : []
+          const job: any = await created.json()
+          writer.write({
+            type: 'data-research-approval',
+            data: {
+              researchId: job.research_id,
+              status: job.status,
+              approvalStage: job.approval_stage,
+              approvalRequestId: job.approval_request_id,
+              plan: job.plan,
+            }
+          })
           agentData = {
-            status: job.status === 'completed' ? 'success' : 'error', answer: job.report || '', message: job.error || '',
+            status: 'clarification_required',
+            answer: '研究计划已生成。请检查研究目标、子任务、知识来源和搜索预算，批准后才会开始检索。',
+            message: `research_id=${job.research_id}; awaiting plan approval`,
             chat_title: queryText.trim().slice(0, 20),
-            citations: evidence.map((item: any, index: number) => ({ citation_id: index + 1, title: item.title || 'Research Evidence', source_url: item.canonical_uri, doc_id: item.metadata?.doc_id || item.canonical_uri, chunk_id: item.evidence_id, score: item.metadata?.score ?? null, snippet: item.excerpt || '' })),
-            retrieval_metrics: { requested_top_k: 5, accepted_count: evidence.length, cited_count: evidence.length, hit_rate: Math.min(evidence.length, 5) / 5, citation_utilization: evidence.length ? 1 : 0, retrieval_mode: 'research' }
+            citations: [],
+            retrieval_metrics: { requested_top_k: 0, accepted_count: 0, cited_count: 0, hit_rate: 0, citation_utilization: 0, retrieval_mode: 'research' }
           }
         } else {
           const agentRes = await fetch(agentUrl, {
@@ -327,6 +337,8 @@ export default defineHandler(async (event) => {
           type: 'text-end',
           id: responseId
         })
+      } finally {
+        writer.write({ type: 'finish', finishReason: 'stop' })
       }
     },
     onFinish: async ({ messages }) => {

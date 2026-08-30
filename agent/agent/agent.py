@@ -188,6 +188,7 @@ class Agent:
         try:
             response = self._chat_internal(request, trace_id, query_plan=query_plan)
             latency_ms = self.audit_service.stop_timer(start_time)
+            response.performance_metrics["agent_total_ms"] = round(latency_ms, 2)
             self.audit_service.record(
                 trace_id=trace_id,
                 query=request.query,
@@ -294,6 +295,11 @@ class Agent:
                 self.last_citation_check.errors,
             )
         run_result.llm_metrics = snapshot_llm_metrics()
+        response.performance_metrics = {
+            **orchestration.performance_metrics,
+            "llm_total_ms": run_result.llm_metrics.get("total_ms", 0.0),
+            "llm_by_stage": run_result.llm_metrics.get("by_stage", {}),
+        }
         logger.info(
             "[LLM_METRICS] trace_id=%s metrics=%s",
             trace_id,

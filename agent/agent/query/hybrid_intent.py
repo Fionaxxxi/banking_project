@@ -52,10 +52,16 @@ class HybridIntentRouter:
 
     _RULES = (
         (QueryIntent.UNSUPPORTED, re.compile(r"转账|修改.*余额|删除.*用户|绕过.*权限|登录.*账户")),
-        (QueryIntent.COMPARISON, re.compile(r"比较|对比|区别|差异|分别|各自|优缺点")),
+        (QueryIntent.COMPARISON, re.compile(r"比较|对比|区别|差异|优缺点")),
         (QueryIntent.SUMMARIZATION, re.compile(r"总结|概括|摘要|归纳")),
         (QueryIntent.DOCUMENT_SEARCH, re.compile(r"(?:查找|搜索|列出|找到).*(?:文档|文件|资料)|知识库里有哪些.*文档")),
         (QueryIntent.SYSTEM_HELP, re.compile(r"系统.*(?:怎么用|如何使用|支持哪些能力)|如何查看.*引用|可以上传.*文件")),
+        (QueryIntent.KNOWLEDGE_QA, re.compile(
+            r"(?:LCR|NSFR|CET1|NPL|ROE|EvidenceGate|ToolExecutor|QueryUnderstanding|"
+            r"QueryPlan|CitationChecker|API_CONTRACT|POST\s+/api/chat|净稳定资金比率|"
+            r"流动性覆盖率).*(?:多少|是什么|为什么|为何|如何|职责|流程|作用|分别)",
+            flags=re.IGNORECASE,
+        )),
         (QueryIntent.CASUAL_CHAT, re.compile(r"^(?:你好|您好|早上好|下午好|晚上好|谢谢|感谢|很高兴认识你)[！!。.]?$")),
     )
 

@@ -1,13 +1,13 @@
 from typing import Optional
 import asyncio
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from agent.schemas.chat import ChatRequest, ChatResponse
 from agent.agent import Agent
 from agent.config.settings import settings
 from agent.streaming.sse import build_sse_event
-from agent.research import ResearchRequest, get_research_application, ResearchStatus
+from agent.research import ResearchRequest, get_research_application
 from agent.authz.context import current_access_context
 from agent.authz.store import permission_store
 
@@ -33,17 +33,24 @@ def chat(
 ) -> ChatResponse:
     if request.mode == "deep_research":
         research = get_research_application()
-        job = research.create(ResearchRequest(query=request.query, source_scope=["local"], require_approval=False))
-        import asyncio
-        job = asyncio.run(research.run(job.research_id))
-        citations = []
-        for index, evidence_id in enumerate(job.evidence_ids, 1):
-            evidence = research.evidence_store.get(evidence_id)
-            if evidence:
-                citations.append({"citation_id": index, "title": evidence.title or "Research Evidence", "source_url": evidence.canonical_uri, "doc_id": evidence.canonical_uri, "chunk_id": evidence.evidence_id, "score": None, "snippet": evidence.excerpt[:500]})
-        response = ChatResponse(trace_id=f"research-{job.research_id}", status="success" if job.status == ResearchStatus.COMPLETED else "error", answer=job.report or "", message=job.error or "", citations=citations)
-        response.retrieval_metrics = Agent._build_retrieval_metrics(response.citations, len(response.citations), request.top_k, request.retrieval_mode)
-        return response
+        context = current_access_context.get()
+        job = research.create(ResearchRequest(
+            query=request.query,
+            user_id=context.user_id,
+            tenant_id=context.tenant_id,
+            source_scope=["local"],
+            require_approval=True,
+            require_evidence_approval=True,
+            require_report_approval=True,
+        ))
+        return ChatResponse(
+            trace_id=job.research_id,
+            status="clarification_required",
+            answer="研究计划已生成，批准后才会开始检索。",
+            message=f"research_id={job.research_id}; awaiting plan approval",
+            citations=[],
+            retrieval_metrics={"retrieval_mode": "research", "accepted_count": 0, "cited_count": 0},
+        )
     return agent.chat(request)
 
 
@@ -92,36 +99,48 @@ def list_available_tools(
 @router.post("/chat/stream")
 async def chat_stream(
     request: ChatRequest,
+    http_request: Request,
     agent: Agent = Depends(get_agent),
 ) -> StreamingResponse:
     async def event_stream():
         yield build_sse_event("progress", {"stage": "accepted", "message": "请求已接收"})
         task = asyncio.create_task(asyncio.to_thread(agent.chat, request))
-        while not task.done():
-            yield build_sse_event("progress", {"stage": "working", "message": "正在检索、分析并生成回答"})
-            await asyncio.sleep(1)
-        response = await task
-        if response.answer:
-            for token in _chunk_answer(response.answer):
-                yield build_sse_event("token", {"content": token})
-                await asyncio.sleep(0)
+        try:
+            while not task.done():
+                if await http_request.is_disconnected():
+                    task.cancel()
+                    return
+                yield build_sse_event("progress", {"stage": "working", "message": "正在检索、分析并生成回答"})
+                await asyncio.sleep(1)
+            response = await task
+            if response.answer:
+                for token in _chunk_answer(response.answer):
+                    if await http_request.is_disconnected():
+                        return
+                    yield build_sse_event("token", {"content": token})
+                    await asyncio.sleep(0)
 
-        yield build_sse_event(
-            "citations",
-            [citation.model_dump() for citation in response.citations],
-        )
-        yield build_sse_event(
-            "done",
-            {
-                "trace_id": response.trace_id,
-                "status": response.status,
-                "message": response.message,
-                "citations_count": len(response.citations),
-                "chat_title": response.chat_title,
-            },
-        )
+            yield build_sse_event(
+                "citations",
+                [citation.model_dump() for citation in response.citations],
+            )
+            yield build_sse_event(
+                "done",
+                {
+                    "trace_id": response.trace_id,
+                    "status": response.status,
+                    "message": response.message,
+                    "citations_count": len(response.citations),
+                    "chat_title": response.chat_title,
+                    "performance_metrics": response.performance_metrics,
+                    "retrieval_metrics": response.retrieval_metrics,
+                },
+            )
+        finally:
+            if not task.done():
+                task.cancel()
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 def _chunk_answer(answer: str, chunk_size: int = 24) -> list[str]:

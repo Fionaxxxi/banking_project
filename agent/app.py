@@ -19,7 +19,9 @@ from agent.config.settings import settings
 from agent.logger.logger import get_logger, setup_logger
 from agent.query import HybridIntentRouter
 from agent.api.research_routes import router as research_router
+from agent.research import get_research_application
 from agent.authz.middleware import AccessContextMiddleware
+from agent.traffic import TrafficGovernanceMiddleware
 from agent.api.admin_routes import router as admin_router
 from agent.api.document_routes import router as document_router
 from toolset.tool_layer.registry import ToolRegistry
@@ -77,7 +79,24 @@ async def lifespan(app: FastAPI):
             logger.exception(
                 "Failed to preload intent embedding model; LLM fallback remains available"
             )
-    yield
+    recovered = get_research_application().recover_pending()
+    if recovered:
+        logger.info("Recovered %s Deep Research jobs from persistent checkpoints", len(recovered))
+    async def approval_timeout_scanner():
+        while True:
+            await asyncio.sleep(settings.RESEARCH_APPROVAL_SCAN_SECONDS)
+            changed = get_research_application().scan_approval_timeouts()
+            if changed:
+                logger.info("Processed %s overdue Deep Research approvals", len(changed))
+    scanner = asyncio.create_task(approval_timeout_scanner(), name="research-approval-timeouts")
+    try:
+        yield
+    finally:
+        scanner.cancel()
+        try:
+            await scanner
+        except asyncio.CancelledError:
+            pass
 
     logger.info("Shutting down")
 
@@ -95,6 +114,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(TrafficGovernanceMiddleware)
 app.add_middleware(AccessContextMiddleware)
 
 

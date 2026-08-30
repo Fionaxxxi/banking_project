@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from copy import deepcopy
 from typing import Any
 
@@ -29,6 +30,7 @@ class QueryPreparationAnalyzer:
         self.logger = logger or logging.getLogger("agent-layer.query")
         self.primary_attempts = 0
         self.fallback_attempts = 0
+        self.deterministic_attempts = 0
 
     def prepare(
         self,
@@ -36,6 +38,14 @@ class QueryPreparationAnalyzer:
         history: list[dict[str, Any]],
         intent: QueryIntent,
     ) -> QueryPreparationResult:
+        deterministic = self._prepare_explicit_comparison(query, history, intent)
+        if deterministic is not None:
+            self.deterministic_attempts += 1
+            self.logger.info(
+                "[QUERY_PREPARATION] source=deterministic intent=%s sub_queries=%d query=%s",
+                intent, len(deterministic.sub_queries), query.strip(),
+            )
+            return deterministic
         messages = [
             {"role": "system", "content": self._system_prompt(intent)},
             {
@@ -80,6 +90,35 @@ class QueryPreparationAnalyzer:
         )
         return result
 
+    @staticmethod
+    def _prepare_explicit_comparison(
+        query: str,
+        history: list[dict[str, Any]],
+        intent: QueryIntent,
+    ) -> QueryPreparationResult | None:
+        """Split an explicit Chinese A/B comparison without remote model I/O."""
+        if intent != QueryIntent.COMPARISON or IntentClassifier._normalize_history(history):
+            return None
+        normalized = query.strip()
+        match = re.match(
+            r"^(?:对比|比较)\s*(?P<left>.+?)\s*(?:和|与|及)\s*"
+            r"(?P<right>.+?)(?:中的|的)(?P<aspect>.+?)[。！？!?]?$",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+        if not match:
+            return None
+        left = match.group("left").strip("《》 \t")
+        right = match.group("right").strip("《》 \t")
+        aspect = match.group("aspect").strip()
+        if not left or not right or not aspect or len(left) > 100 or len(right) > 100:
+            return None
+        return QueryPreparationResult(
+            standalone_query=normalized,
+            sub_queries=[f"检索《{left}》中的{aspect}", f"检索《{right}》中的{aspect}"],
+            filters={},
+            reason="deterministic_explicit_comparison",
+        )
     @staticmethod
     def _parse_response(response: dict[str, Any]) -> QueryPreparationResult:
         content = response.get("content")

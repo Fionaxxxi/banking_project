@@ -238,3 +238,23 @@ def test_local_batch_encodes_all_unresolved_queries_together() -> None:
     ]
     assert encoder.calls[-1] == ["first task", "second task"]
     fallback.classify.assert_not_called()
+
+
+def test_financial_knowledge_rule_skips_remote_classifier() -> None:
+    fallback = _fallback(QueryIntent.SYSTEM_HELP)
+    router = HybridIntentRouter(fallback=fallback, encoder=FakeEncoder({}), enabled=True)
+
+    result = router.classify("NSFR为什么关注一年期稳定资金？", [])
+
+    assert result.intent == QueryIntent.KNOWLEDGE_QA
+    assert result.reason == "high_precision_rule"
+    fallback.classify.assert_not_called()
+
+def test_multiple_requested_values_are_not_misclassified_as_comparison() -> None:
+    fallback = _fallback(QueryIntent.SYSTEM_HELP)
+    router = HybridIntentRouter(fallback=fallback, encoder=FakeEncoder({}), enabled=True)
+
+    result = router.classify("ECB报告中SIs的LCR和NSFR分别是多少？", [])
+
+    assert result.intent == QueryIntent.KNOWLEDGE_QA
+    fallback.classify.assert_not_called()

@@ -137,3 +137,40 @@ def test_prepare_preserves_mixed_subtask_intent_suggestions() -> None:
         QueryIntent.SUMMARIZATION,
         QueryIntent.COMPARISON,
     ]
+
+
+def test_explicit_chinese_comparison_uses_deterministic_plan_without_llm() -> None:
+    llm = FakeLLM({})
+    analyzer = QueryPreparationAnalyzer(llm=llm)
+
+    result = analyzer.prepare(
+        "对比BIS Basel III监测报告和ECB 2025监管年报中的LCR与NSFR，说明统计对象及结果差异。",
+        [],
+        QueryIntent.COMPARISON,
+    )
+
+    assert llm.calls == 0
+    assert analyzer.deterministic_attempts == 1
+    assert len(result.sub_queries) == 2
+    assert "BIS Basel III监测报告" in result.sub_queries[0]
+    assert "ECB 2025监管年报" in result.sub_queries[1]
+    assert result.reason == "deterministic_explicit_comparison"
+
+
+def test_comparison_with_history_keeps_model_preparation() -> None:
+    llm = FakeLLM({
+        "standalone_query": "resolved comparison",
+        "sub_queries": ["A", "B"],
+        "filters": {},
+        "reason": "history required",
+    })
+    analyzer = QueryPreparationAnalyzer(llm=llm)
+
+    analyzer.prepare(
+        "对比它和ECB报告中的LCR。",
+        [{"role": "user", "content": "上一份是BIS报告"}],
+        QueryIntent.COMPARISON,
+    )
+
+    assert llm.calls == 1
+    assert analyzer.deterministic_attempts == 0

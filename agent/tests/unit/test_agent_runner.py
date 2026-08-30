@@ -148,6 +148,77 @@ def test_search_loop_uses_standalone_query_filters_and_trace_id() -> None:
     assert llm.calls[1]["tools"] is None
 
 
+def test_clean_evidence_prompt_requires_direct_concise_user_facing_answer() -> None:
+    search = RecordingSearchTool()
+    llm = ScriptedLLM(
+        [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [tool_call("search_documents", {"query": "ignored"})],
+            },
+            {"content": "重要机构的LCR为157%，NSFR为126% [1]。"},
+        ]
+    )
+    runner = make_runner(llm, [search])
+
+    result = runner.run(
+        make_plan(
+            original_query="重要机构的LCR和NSFR分别是多少？",
+            standalone_query="重要机构的LCR和NSFR分别是多少？",
+        ),
+        trace_id="trace-concise-fact",
+    )
+
+    assert result.answer == "重要机构的LCR为157%，NSFR为126% [1]。"
+    system_prompt = llm.calls[1]["messages"][0]["content"]
+    assert "one to three concise sentences" in system_prompt
+    assert "full name and its acronym" in system_prompt
+    assert "do not reveal evidence-review reasoning" in system_prompt
+    assert "state those values immediately" in system_prompt
+
+def test_comparison_retrieval_query_expands_financial_metric_terms() -> None:
+    query = "提取BIS Basel III监测报告中流动性指标的统计对象及具体数值"
+
+    expanded = AgentRunner._expand_comparison_retrieval_query(query)
+
+    assert expanded.startswith("BIS Basel III Monitoring Report")
+    assert "LCR NSFR" in expanded
+    assert "weighted average LCR NSFR Group 1 Group 2 banks sample end-June 2025" in expanded
+
+def test_nsfr_horizon_question_expands_to_causal_financial_terms() -> None:
+    expanded = AgentRunner._expand_comparison_retrieval_query(
+        "净稳定资金比率（NSFR）为什么要关注一年期稳定资金？"
+    )
+
+    assert "one-year time horizon" in expanded
+    assert "maturity mismatch" in expanded
+    assert "short-term wholesale funding" in expanded
+    assert "期限错配" in expanded
+
+def test_financial_metric_evidence_is_ranked_ahead_of_report_directory() -> None:
+    evidence = [
+        {
+            "title": "Basel III Monitoring Report",
+            "content": "Previous reports directory and publication dates for Group 1 banks.",
+        },
+        {
+            "title": "Basel III Monitoring Report",
+            "content": (
+                "The weighted average LCR was 135.0% for Group 1 banks and 191.6% "
+                "for Group 2 banks. The weighted average NSFR was 123.8% and 134.2%."
+            ),
+        },
+    ]
+
+    ranked = AgentRunner._prioritize_evidence_for_answer(
+        "BIS报告 LCR NSFR 统计对象和具体结果",
+        evidence,
+    )
+
+    assert "135.0%" in ranked[0]["content"]
+    assert "123.8%" in ranked[0]["content"]
+
 def test_runner_supports_multiple_different_tool_iterations() -> None:
     first = RecordingTool("first_tool")
     second = RecordingTool("second_tool")
@@ -331,7 +402,7 @@ def test_answer_evidence_prioritizes_directly_named_contract() -> None:
     assert {item["chunk_id"] for item in ranked} == {"overview", "contract", "meeting"}
 
 
-def test_comparison_answer_stays_on_complex_model() -> None:
+def test_comparison_answer_uses_fast_model_after_bilateral_retrieval() -> None:
     search = RecordingSearchTool()
     planner = ScriptedLLM(
         [{"tool_calls": [tool_call("search_documents", {"query": "ignored"})]}]
@@ -351,9 +422,9 @@ def test_comparison_answer_stays_on_complex_model() -> None:
     )
 
     assert result.stop_reason == StopReason.FINAL_ANSWER
-    assert result.answer == "complex comparison [1]"
-    assert len(complex_answer.calls) == 1
-    assert fast_answer.calls == []
+    assert result.answer == "fast answer [1]"
+    assert complex_answer.calls == []
+    assert len(fast_answer.calls) == 1
 
 
 def test_single_planned_sub_query_stays_on_complex_model() -> None:
@@ -426,3 +497,45 @@ def test_fast_answer_failure_falls_back_to_complex_model() -> None:
     assert result.answer == "fallback answer [1]"
     assert len(fast_answer.calls) == 1
     assert len(complex_answer.calls) == 1
+
+
+def test_complex_answer_failure_falls_back_to_fast_model_once() -> None:
+    search = RecordingSearchTool()
+    planner = ScriptedLLM(
+        [{"tool_calls": [tool_call("search_documents", {"query": "ignored"})]}]
+    )
+    complex_answer = ScriptedLLM([RuntimeError("complex model unavailable")])
+    fast_answer = ScriptedLLM([{"content": "fast fallback comparison [1]"}])
+    runner = make_runner(
+        planner,
+        [search],
+        answer_llm=complex_answer,
+        fast_answer_llm=fast_answer,
+    )
+
+    result = runner.run(
+        make_plan(intent=QueryIntent.SUMMARIZATION, sub_queries=["A", "B"]),
+        trace_id="trace-complex-fast-fallback",
+    )
+
+    assert result.stop_reason == StopReason.FINAL_ANSWER
+    assert result.answer == "fast fallback comparison [1]"
+    assert len(complex_answer.calls) == 1
+    assert len(fast_answer.calls) == 1
+
+def test_documented_component_multi_aspect_question_uses_fast_model() -> None:
+    search = RecordingSearchTool()
+    planner = ScriptedLLM([{"tool_calls": [tool_call("search_documents", {"query": "ignored"})]}])
+    complex_answer = ScriptedLLM([{"content": "complex [1]"}])
+    fast_answer = ScriptedLLM([{"content": "fast ToolExecutor answer [1]"}])
+    runner = make_runner(planner, [search], answer_llm=complex_answer, fast_answer_llm=fast_answer)
+    plan = make_plan()
+    plan.original_query = "ToolExecutor如何校验并执行工具调用，失败时如何返回？"
+    plan.standalone_query = plan.original_query
+
+    result = runner.run(plan, trace_id="trace-component-fast")
+
+    assert result.stop_reason == StopReason.FINAL_ANSWER
+    assert result.answer == "fast ToolExecutor answer [1]"
+    assert len(fast_answer.calls) == 1
+    assert complex_answer.calls == []

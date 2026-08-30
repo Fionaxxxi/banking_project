@@ -37,3 +37,4 @@ class ChatResponse(BaseModel):
     citations: list[Citation]
     chat_title: Optional[str] = None
     retrieval_metrics: dict[str, Any] = Field(default_factory=dict)
+    performance_metrics: dict[str, Any] = Field(default_factory=dict)

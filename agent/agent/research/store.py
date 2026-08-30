@@ -32,3 +32,9 @@ class ResearchStore:
     def restore(self, checkpoint_id: str) -> ResearchJob | None:
         job = self.checkpoints.get(checkpoint_id)
         return deepcopy(job) if job else None
+
+    def list_recoverable(self) -> list[ResearchJob]:
+        return [deepcopy(job) for job in self.jobs.values() if job.status in {"ready", "researching"}]
+
+    def list_jobs(self) -> list[ResearchJob]:
+        return [deepcopy(job) for job in self.jobs.values()]

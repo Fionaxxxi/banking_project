@@ -30,6 +30,16 @@ const dedupedDocs = computed(() => {
   }
   return [...seen.values()]
 })
+
+function sourceHref(citation: ChunkCitation) {
+  const url = citation.source_url || ''
+  if (/^https?:\/\//i.test(url) && !url.startsWith('https://local-document')) {
+    return url
+  }
+  return citation.doc_id
+    ? `/api/documents/${encodeURIComponent(citation.doc_id)}/source`
+    : ''
+}
 </script>
 
 <template>
@@ -74,8 +84,8 @@ const dedupedDocs = computed(() => {
 
       <!-- Title (link if url available) -->
       <a
-        v-if="citation.source_url && !citation.source_url.startsWith('https://local-document')"
-        :href="citation.source_url"
+        v-if="sourceHref(citation)"
+        :href="sourceHref(citation)"
         target="_blank"
         rel="noopener noreferrer"
         class="truncate text-muted hover:text-default flex-1 min-w-0"

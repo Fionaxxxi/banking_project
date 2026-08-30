@@ -39,13 +39,31 @@ services:
       RETRIEVAL_BACKEND: hybrid
       RERANK_ENABLED: "true"
       RERANK_PROVIDER: embedding
-      HYBRID_INTENT_ROUTER_ENABLED: "false"
+      HYBRID_INTENT_ROUTER_ENABLED: "true"
+      INTENT_EMBEDDING_MODEL_PATH: /root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
+      LLM_MAX_CONCURRENCY: "8"
+      LLM_QUEUE_TIMEOUT: "120"
+      LLM_SINGLEFLIGHT_ENABLED: "true"
+      LLM_CIRCUIT_BREAKER_ENABLED: "true"
+      LLM_CIRCUIT_FAILURE_THRESHOLD: "5"
+      LLM_CIRCUIT_RECOVERY_SECONDS: "30"
+      TRAFFIC_GOVERNANCE_ENABLED: "true"
+      USER_REQUESTS_PER_MINUTE: "30"
+      TENANT_REQUESTS_PER_MINUTE: "300"
+      USER_MAX_CONCURRENT_REQUESTS: "3"
+      REQUEST_LEASE_TTL_SECONDS: "300"
+      TRAFFIC_LOCAL_FALLBACK: "true"
+      TRAFFIC_REDIS_PREFIX: "bank-agent:traffic"
       TRANSFORMERS_OFFLINE: "1"
       HF_HUB_OFFLINE: "1"
       HF_HOME: /root/.cache/huggingface
       MILVUS_HOST: host.docker.internal
       MILVUS_PORT: "19530"
       AUTHZ_DB_PATH: /app/data-persistence/data/authz.sqlite3
+      RESEARCH_DB_PATH: /app/data-persistence/data/research.sqlite3
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      RESEARCH_LEASE_SECONDS: "120"
+      RESEARCH_APPROVAL_SCAN_SECONDS: "15"
     volumes:
       - agent_hf_cache:/root/.cache/huggingface
       - ../data-persistence/data:/app/data-persistence/data

@@ -11,7 +11,7 @@ def ingest_uploaded_document(content: bytes, filename: str, *, tenant_id: str, u
     from pipeline.chunker import chunk_from_blocks, chunk_text
     from pipeline.embedder import embed_texts
     from retrieval.bm25_index import BM25Index
-    from storage.document_store import save_document
+    from storage.document_store import DOCS_DIR, save_document
     from storage.milvus_store import MilvusStore
     from agent.authz.store import permission_store
 
@@ -35,6 +35,11 @@ def ingest_uploaded_document(content: bytes, filename: str, *, tenant_id: str, u
         raise ValueError("document has no extractable content")
     texts = [chunk.text for chunk in doc.chunks]
     vectors = embed_texts(texts)
+    safe_filename = Path(filename).name or f"document{extension}"
+    source_path = Path(DOCS_DIR).parent / "raws" / "uploads" / doc_id / safe_filename
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    source_path.write_bytes(content)
+    doc.metadata["stored_source_filename"] = safe_filename
     save_document(doc_id, doc.model_dump(mode="json"))
     store = MilvusStore(host=os.getenv("MILVUS_HOST", "localhost"), port=os.getenv("MILVUS_PORT", "19530"))
     store.insert_chunks(vectors, [c.chunk_id for c in doc.chunks], texts, [doc_id] * len(texts), [c.index for c in doc.chunks], [doc.source_url] * len(texts))

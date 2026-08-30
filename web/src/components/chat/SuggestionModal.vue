@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useCsrf } from '../../composables/useCsrf'
 
 const props = defineProps<{
   open: boolean
@@ -13,6 +14,7 @@ const emit = defineEmits<{
 
 const suggestion = ref('')
 const loading = ref(false)
+const { csrf, headerName } = useCsrf()
 
 async function handleSubmit() {
   if (!suggestion.value.trim()) return
@@ -20,7 +22,10 @@ async function handleSubmit() {
   try {
     const res = await fetch(`/api/messages/${props.messageId}/feedback`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        [headerName]: csrf()
+      },
       body: JSON.stringify({ suggestionText: suggestion.value })
     })
     if (res.ok) {

@@ -8,6 +8,7 @@ import ChatToolChart from '../tool/Chart.vue'
 import ChatToolWeather from '../tool/Weather.vue'
 import ChatToolSources from '../tool/Sources.vue'
 import RetrievalHitRate from '../RetrievalHitRate.vue'
+import ResearchApprovalCard from '../ResearchApprovalCard.vue'
 import type { ChunkCitation } from '../tool/Sources.vue'
 import ChatMessageEdit from './MessageEdit.vue'
 import { getMergedParts } from '../../../utils/ai'
@@ -64,6 +65,11 @@ provide('ragCitationMap', citationMap)
       v-if="(part as any).type === 'data-retrieval-metrics'"
       :metrics="(part as any).data || {}"
       :citations="[...citationMap.values()]"
+    />
+
+    <ResearchApprovalCard
+      v-else-if="(part as any).type === 'data-research-approval'"
+      :data="(part as any).data || {}"
     />
 
     <UChatReasoning

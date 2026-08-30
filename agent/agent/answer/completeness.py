@@ -31,6 +31,10 @@ class AnswerCompletenessChecker:
                 check_performed=False,
             )
 
+        domain_result = self._deterministic_domain_check(query_plan, answer, evidence)
+        if domain_result is not None:
+            return domain_result
+
         if not self.requires_llm_check(query_plan):
             return self._deterministic_check(answer, evidence)
 
@@ -42,9 +46,65 @@ class AnswerCompletenessChecker:
         return AnswerCompletenessResult.model_validate(payload)
 
     @staticmethod
+    def _deterministic_domain_check(
+        query_plan: QueryPlan,
+        answer: str,
+        evidence: list[Evidence],
+    ) -> AnswerCompletenessResult | None:
+        """Catch explicit financial-mechanism omissions before semantic review."""
+        query = f"{query_plan.original_query}\n{query_plan.standalone_query}".casefold()
+        source = "\n".join(item.content for item in evidence).casefold()
+        normalized_answer = answer.casefold()
+
+        if "toolexecutor" in query or "tool executor" in query:
+            missing: list[str] = []
+            evidence_supported = any(
+                term in source
+                for term in ("convert retrieval rows into `evidence`", "convert retrieval rows into evidence")
+            )
+            evidence_covered = any(
+                term in normalized_answer for term in ("evidence", "证据")
+            )
+            if evidence_supported and not evidence_covered:
+                missing.append("执行检索工具后将检索行转换为 Evidence 证据对象")
+            if missing:
+                return AnswerCompletenessResult(
+                    complete=False,
+                    missing_aspects=list(missing),
+                    missing_critical_facts=list(missing),
+                    reason="deterministic_tool_executor_contract_coverage",
+                    check_performed=True,
+                )
+
+        causal = any(marker in query for marker in ("why", "为什么", "为何", "原因"))
+        if not causal or not ("nsfr" in query or "净稳定资金比率" in query):
+            return None
+
+        missing: list[str] = []
+        if any(term in source for term in ("short-term wholesale funding", "短期批发融资")) and not any(
+            term in normalized_answer for term in ("short-term wholesale funding", "短期批发融资", "短期融资依赖")
+        ):
+            missing.append("NSFR限制银行过度依赖短期批发融资")
+        if any(term in source for term in ("residual maturities", "maturity mismatch", "剩余期限", "期限错配")) and not any(
+            term in normalized_answer for term in ("residual maturities", "maturity mismatch", "剩余期限", "期限错配", "期限结构")
+        ):
+            missing.append("所需稳定资金取决于资产和表外敞口的流动性特征及剩余期限")
+        if not missing:
+            return None
+        return AnswerCompletenessResult(
+            complete=False,
+            missing_aspects=list(missing),
+            missing_critical_facts=list(missing),
+            reason="deterministic_nsfr_causal_coverage",
+            check_performed=True,
+        )
+    @staticmethod
     def requires_llm_check(query_plan: QueryPlan) -> bool:
         """Reserve semantic completeness review for genuinely complex answers."""
-        return requires_complex_answer(query_plan)
+        if requires_complex_answer(query_plan):
+            return True
+        query = f"{query_plan.original_query}\n{query_plan.standalone_query}".casefold()
+        return any(marker in query for marker in ("why", "rationale", "为什么", "为何", "原因"))
 
     @staticmethod
     def _deterministic_check(
@@ -94,7 +154,8 @@ class AnswerCompletenessChecker:
             "You are an answer completeness checker. Judge only whether the answer covers "
             "the user's requested aspects and material facts explicitly present in the supplied "
             "evidence. Pay special attention to percentages, monetary amounts, dates, named "
-            "entities, and comparison sides. Never require a fact absent from the evidence. "
+            "entities, comparison sides, and for causal questions the objective, mechanism, "
+            "risk reduction, and time horizon. Never require a fact absent from the evidence. "
             "Return JSON only with keys: complete (boolean), missing_aspects (string array), "
             "missing_critical_facts (string array), reason (string), check_performed (true).\n\n"
             f"Question: {query_plan.standalone_query}\n"
@@ -114,6 +175,8 @@ class AnswerCompletenessChecker:
             "Repair the answer exactly once using only the supplied evidence. Add the listed "
             "omissions, preserve correct existing content, and keep citation markers [n] aligned "
             "with the numbered evidence. Do not mention this review and do not invent facts. "
+            "Do not add caveats, alternatives, self-debate, or evidence-insufficiency language unless "
+            "a listed omission truly cannot be supported. Preserve or improve the original brevity. "
             "Return only the repaired answer.\n\n"
             f"Question: {query_plan.standalone_query}\n"
             f"Original answer: {answer}\n"

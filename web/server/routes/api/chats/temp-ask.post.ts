@@ -20,7 +20,7 @@ export default defineHandler(async (event) => {
     topicId: z.string().optional(),
   }).parse)
 
-  const { messages, selectedText, contextText, topicId } = body
+  const { messages, selectedText, topicId } = body
 
   // Get last user message as the query
   const lastUserMsg = [...messages].reverse().find(m => m.role === 'user')
@@ -32,23 +32,14 @@ export default defineHandler(async (event) => {
     : ''
 
   const cleanSelected = (selectedText || '').trim()
-  const cleanContext = (contextText || '').trim()
 
-  // Build query: clearly emphasize the selected text is the TOPIC OF FOCUS.
-  // The context is background only — Agent must answer about cleanSelected, not other topics in the passage.
+  // Keep retrieval compact. A selected source can itself be an earlier AI
+  // answer containing refusal text; appending it would contaminate retrieval.
   let queryText = ''
   if (cleanSelected && cleanQuery) {
-    queryText = `用户在阅读一段文字时，划选了其中的关键词「${cleanSelected}」，并就此提问：${cleanQuery}
-
-【重要】请重点围绕划选内容「${cleanSelected}」来回答，不要回答上下文中其他不相关的内容。`
-    if (cleanContext) {
-      queryText += `\n\n划选词所在的原文段落（仅供参考，回答核心仍是「${cleanSelected}」）：\n${cleanContext.slice(0, 800)}`
-    }
+    queryText = `围绕划选内容「${cleanSelected}」回答：${cleanQuery}`
   } else if (cleanSelected) {
     queryText = `用户划选了「${cleanSelected}」，请围绕此内容进行介绍和说明。`
-    if (cleanContext) {
-      queryText += `\n\n所在原文：\n${cleanContext.slice(0, 800)}`
-    }
   } else {
     queryText = cleanQuery
   }

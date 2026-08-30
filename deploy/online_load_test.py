@@ -79,10 +79,10 @@ def request_once(base: str, headers: dict[str, str], timeout: float, index: int)
         }
 
 
-def run_stage(base: str, headers: dict[str, str], concurrency: int, requests_count: int, timeout: float) -> dict:
+def run_stage(base: str, headers_pool: list[dict[str, str]], concurrency: int, requests_count: int, timeout: float) -> dict:
     started = time.perf_counter()
     with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="qa-load") as executor:
-        futures = [executor.submit(request_once, base, headers, timeout, index) for index in range(requests_count)]
+        futures = [executor.submit(request_once, base, headers_pool[index % len(headers_pool)], timeout, index) for index in range(requests_count)]
         results = [future.result() for future in as_completed(futures)]
     duration = time.perf_counter() - started
     latencies = [row["latency_ms"] for row in results]
@@ -147,16 +147,20 @@ def main() -> int:
         raise SystemExit(f"Agent is not ready: HTTP {ready.status_code} {ready.text[:500]}")
 
     run_id = uuid.uuid4().hex[:10]
-    headers = {"Authorization": f"Bearer {token(env, f'load-user-{run_id}', f'load-{run_id}')}"}
     levels = [int(value.strip()) for value in args.concurrency.split(",") if value.strip()]
     if not levels or any(level < 1 for level in levels):
         raise SystemExit("Concurrency levels must be positive integers")
+    max_requests = max(args.requests_per_level or level for level in levels)
+    headers_pool = [
+        {"Authorization": f"Bearer {token(env, f'load-user-{run_id}-{index}', f'load-{run_id}')}"}
+        for index in range(max_requests)
+    ]
 
     stages = []
     for level in levels:
         count = args.requests_per_level or level
         print(f"Running concurrency={level}, requests={count} ...", flush=True)
-        stages.append(run_stage(args.agent, headers, level, count, args.timeout))
+        stages.append(run_stage(args.agent, headers_pool, level, count, args.timeout))
 
     passed = all(stage["success_rate"] >= args.min_success_rate and stage["p95_ms"] <= args.max_p95_ms for stage in stages)
     summary = {

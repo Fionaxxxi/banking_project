@@ -16,6 +16,8 @@ deploy/backups/
 deploy/test-reports/
 .pytest_runtime-*/
 .pytest_cache/
+pytest-cache-files-*/
+.test-tmp/
 .cache/
 .pnpm-store/
 .vscode/

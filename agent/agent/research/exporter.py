@@ -15,7 +15,7 @@ class ExportedReport:
 
 
 def export_report(job: ResearchJob, output_format: str) -> ExportedReport:
-    if job.status != ResearchStatus.COMPLETED:
+    if job.status != ResearchStatus.COMPLETED or (job.request.require_report_approval and job.approved_report_version != job.report_version):
         raise ValueError("research report is not complete")
     fmt = output_format.strip().lower()
     title = job.plan.report_spec.title if job.plan else "研究报告"

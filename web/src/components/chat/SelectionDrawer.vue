@@ -142,6 +142,9 @@ async function handleSaveBranch() {
       toast.add({ title: '已保存为 Topic 分支', color: 'success' })
       emit('update:open', false)
       await fetchChats()
+      window.dispatchEvent(new CustomEvent('bank-agent:topics-changed', {
+        detail: { topicId: res.topicId || res.branchChat.topicId }
+      }))
       router.push(`/chat/${res.branchChat.id}`)
     }
   } catch (err: any) {

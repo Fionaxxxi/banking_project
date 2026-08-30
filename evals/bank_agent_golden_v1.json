@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "bank-agent-project-golden",
+  "version": "2026.08-v1",
+  "description": "覆盖金融概念、指标提取、跨文档比较、Agent架构、检索工具和证据门禁的项目黄金评测集。",
+  "quality_gates": {
+    "min_pass_rate": 0.8,
+    "min_fact_coverage": 0.85,
+    "min_citation_source_accuracy": 0.8,
+    "max_p95_total_ms": 120000,
+    "max_baseline_p95_regression_ratio": 0.1
+  },
+  "cases": [
+    {
+      "id": "fin-nsfr-purpose-001",
+      "category": "金融概念解释",
+      "question": "净稳定资金比率（NSFR）为什么要关注一年期稳定资金？",
+      "tags": ["smoke", "financial", "explanation", "citation"],
+      "retrieval_mode": "hybrid",
+      "required_facts": [
+        {"id": "one_year", "aliases": ["一年期", "一年时间", "一年", "one-year"]},
+        {"id": "stable_profile", "aliases": ["稳定融资", "可持续融资", "稳定资金", "融资结构的稳定性", "stable funding"]},
+        {"id": "short_term_reliance", "aliases": ["短期批发融资", "短期融资", "short-term wholesale funding"]},
+        {"id": "maturity_risk", "aliases": ["期限错配", "剩余期限", "maturity mismatch"]}
+      ],
+      "forbidden_phrases": ["无法回答", "无法确认"],
+      "expected_titles": ["Basel_III_Net_Stable_Funding_Ratio_BCBS_2014"],
+      "min_citations": 1,
+      "min_fact_coverage": 0.75
+    },
+    {
+      "id": "fin-ecb-liquidity-001",
+      "category": "金融指标提取",
+      "question": "ECB 2025监管年报中重要机构（SIs）的LCR和NSFR分别是多少？",
+      "tags": ["smoke", "financial", "numeric", "pdf"],
+      "required_facts": [
+        {"id": "lcr", "aliases": ["157%", "157 %"]},
+        {"id": "nsfr", "aliases": ["126%", "126 %"]},
+        {"id": "population", "aliases": ["重要机构", "SIs", "Significant Institutions"]}
+      ],
+      "forbidden_phrases": ["无法回答", "无法确认"],
+      "expected_titles": ["ecb-banking-supervision-annual-report-2025"],
+      "min_citations": 1
+    },
+    {
+      "id": "fin-bis-liquidity-001",
+      "category": "金融表格指标",
+      "question": "BIS Basel III监测报告中Group 1和Group 2银行的加权平均LCR、NSFR分别是多少？",
+      "tags": ["financial", "numeric", "table", "pdf"],
+      "required_facts": [
+        {"id": "g1_lcr", "aliases": ["135.0%", "135%"]},
+        {"id": "g2_lcr", "aliases": ["191.6%"]},
+        {"id": "g1_nsfr", "aliases": ["123.8%"]},
+        {"id": "g2_nsfr", "aliases": ["134.2%"]},
+        {"id": "weighted", "aliases": ["加权平均", "weighted average"]}
+      ],
+      "forbidden_phrases": ["无法回答", "无法确认"],
+      "expected_titles": ["bis-basel-iii-monitoring-2026"],
+      "min_citations": 1,
+      "min_fact_coverage": 0.8
+    },
+    {
+      "id": "fin-comparison-001",
+      "category": "跨文档比较",
+      "question": "对比BIS Basel III监测报告和ECB 2025监管年报中的LCR与NSFR，说明统计对象及结果差异。",
+      "tags": ["smoke", "financial", "comparison", "multi-document"],
+      "required_facts": [
+        {"id": "bis_groups", "aliases": ["Group 1", "Group 2"]},
+        {"id": "bis_lcr", "aliases": ["135.0%", "191.6%"]},
+        {"id": "bis_nsfr", "aliases": ["123.8%", "134.2%"]},
+        {"id": "ecb_population", "aliases": ["重要机构", "SIs", "Significant Institutions"]},
+        {"id": "ecb_lcr", "aliases": ["157%"]},
+        {"id": "ecb_nsfr", "aliases": ["126%"]}
+      ],
+      "forbidden_phrases": ["无法完整对比", "无法回答"],
+      "expected_titles": ["bis-basel-iii-monitoring-2026", "ecb-banking-supervision-annual-report-2025"],
+      "min_citations": 2,
+      "min_fact_coverage": 0.83
+    },
+    {
+      "id": "agent-api-contract-001",
+      "category": "Agent编排",
+      "question": "根据知识库中的 API_CONTRACT 文档，POST /api/chat 当前阶段的完整处理流程是什么？",
+      "tags": ["smoke", "agent", "architecture"],
+      "required_facts": [
+        {"id": "query_understanding", "aliases": ["QueryUnderstanding", "Query Understanding"]},
+        {"id": "policy", "aliases": ["IntentPolicyRouter", "Intent Policy"]},
+        {"id": "runner", "aliases": ["AgentRunner", "Agent Runner"]},
+        {"id": "executor", "aliases": ["ToolExecutor", "Tool Executor"]},
+        {"id": "gate", "aliases": ["EvidenceGate", "Evidence Gate"]},
+        {"id": "citation", "aliases": ["CitationChecker", "引用检查"]}
+      ],
+      "expected_titles": ["API_CONTRACT"],
+      "expected_doc_ids": ["1930cc53d9190e14c0d20e3f7981318a"],
+      "min_citations": 1,
+      "min_fact_coverage": 0.83
+    },
+    {
+      "id": "agent-query-understanding-001",
+      "category": "查询理解",
+      "question": "QueryUnderstanding的职责、执行顺序和边界是什么？",
+      "tags": ["agent", "architecture"],
+      "required_facts": [
+        {"id": "intent", "aliases": ["IntentClassifier", "意图分类"]},
+        {"id": "clarifier", "aliases": ["Clarifier", "澄清"]},
+        {"id": "rewriter", "aliases": ["QueryRewriter", "查询改写"]},
+        {"id": "planner", "aliases": ["QueryPlanner", "查询规划"]},
+        {"id": "contract", "aliases": ["QueryPlan"]},
+        {"id": "no_tools", "aliases": ["不执行工具", "never executes tools", "不创建工具"]}
+      ],
+      "expected_titles": ["query_understanding"],
+      "expected_doc_ids": ["21eca7f36e86f3a83318fe16e4494426"],
+      "min_citations": 1,
+      "min_fact_coverage": 0.83
+    },
+    {
+      "id": "agent-tool-executor-001",
+      "category": "工具执行",
+      "question": "ToolExecutor如何校验并执行工具调用，失败时如何返回？",
+      "tags": ["agent", "tool", "architecture"],
+      "required_facts": [
+        {"id": "registry", "aliases": ["ToolRegistryAdapter", "工具注册"]},
+        {"id": "validation", "aliases": ["校验", "validate", "JSON类型"]},
+        {"id": "timeout", "aliases": ["超时", "TOOL_TIMEOUT_MS", "tool_timeout"]},
+        {"id": "evidence", "aliases": ["Evidence", "证据"]},
+        {"id": "stable_error", "aliases": ["错误码", "错误代码", "error code", "error_code"]}
+      ],
+      "expected_titles": ["tool_executor"],
+      "expected_doc_ids": ["2872e55675cfc4efadc6eee3290ff6b4"],
+      "min_citations": 1,
+      "min_fact_coverage": 0.8
+    },
+    {
+      "id": "agent-evidence-gate-001",
+      "category": "证据质量门禁",
+      "question": "EvidenceGate如何决定证据可以进入答案生成，纠偏检索最多几次？",
+      "tags": ["smoke", "agent", "retrieval", "architecture"],
+      "required_facts": [
+        {"id": "score", "aliases": ["MIN_RETRIEVAL_SCORE", "分数阈值", "低于"]},
+        {"id": "dedup", "aliases": ["去重", "Deduplicate", "doc_id + chunk_id"]},
+        {"id": "intent_rules", "aliases": ["意图", "Evidence policy", "证据策略"]},
+        {"id": "accepted_only", "aliases": ["只有通过", "只有被接受", "Only accepted", "仅接受"]},
+        {"id": "one_retry", "aliases": ["一次", "1次", "at most once", "第二次"]}
+      ],
+      "expected_titles": ["evidence_gate"],
+      "expected_doc_ids": ["43f673be9d06f92af213307aec78b6dc"],
+      "min_citations": 1,
+      "min_fact_coverage": 0.8
+    }
+  ]
+}

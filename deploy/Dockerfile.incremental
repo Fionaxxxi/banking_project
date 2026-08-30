@@ -1,7 +1,5 @@
 FROM deploy-agent:latest
 WORKDIR /app
 COPY . /app
-RUN pip install --no-cache-dir python-multipart==0.0.32
 ENV PYTHONPATH=/app/agent:/app/data-pipeline:/app/toolset
-EXPOSE 8000
 CMD ["python", "agent/app.py"]

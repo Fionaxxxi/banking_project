@@ -1,0 +1,32 @@
+name: quality-gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  agent-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Validate offline quality and governance
+        run: >-
+          python -m pytest agent/tests -q
+          --basetemp .test_tmp_ci
+          -p no:cacheprovider
+      - name: Validate performance gate contract
+        run: >-
+          python -m pytest
+          agent/tests/unit/test_performance_gate.py
+          agent/tests/unit/test_unified_eval.py -q
+          --basetemp .test_tmp_ci_contract
+          -p no:cacheprovider

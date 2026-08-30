@@ -115,6 +115,8 @@ def test_missing_numeric_fact_is_passed_to_single_repair_call() -> None:
     repair_prompt = llm.calls[1]["messages"][0]["content"]
     assert "using only the supplied evidence" in repair_prompt
     assert "exactly once" in repair_prompt
+    assert "Preserve or improve the original brevity" in repair_prompt
+    assert "Do not add caveats" in repair_prompt
 
 
 def test_empty_evidence_skips_llm_check() -> None:
@@ -230,3 +232,57 @@ def test_checker_failure_preserves_original_answer() -> None:
     assert checker.check_calls == 1
     assert checker.repair_calls == 0
     assert state.answer_repair_attempted is False
+
+
+def test_causal_single_target_requires_semantic_check() -> None:
+    plan = QueryPlan(
+        original_query="NSFR为什么关注一年期稳定资金？",
+        standalone_query="NSFR为什么关注一年期稳定资金？",
+    )
+
+    assert AnswerCompletenessChecker.requires_llm_check(plan) is True
+
+def test_nsfr_causal_check_reports_explicit_evidence_omissions() -> None:
+    plan = QueryPlan(original_query="NSFR为什么关注一年期稳定资金？", standalone_query="NSFR为什么关注一年期稳定资金？")
+    evidence = [Evidence(
+        doc_id="nsfr", chunk_id="c1", title="Basel NSFR",
+        content=("The NSFR limits overreliance on short-term wholesale funding. "
+                 "Required stable funding depends on residual maturities."),
+        score=0.9, retrieval_query=plan.standalone_query, retrieval_mode="hybrid",
+    )]
+    checker = AnswerCompletenessChecker(ScriptedLLM([]))
+
+    result = checker.check(plan, "NSFR采用一年期稳定资金以降低流动性风险[1]。", evidence)
+
+    assert result.complete is False
+    assert result.reason == "deterministic_nsfr_causal_coverage"
+    assert len(result.missing_critical_facts) == 2
+
+def test_tool_executor_contract_check_requires_evidence_conversion() -> None:
+    plan = QueryPlan(
+        original_query="ToolExecutor如何校验并执行工具调用，失败时如何返回？",
+        standalone_query="ToolExecutor如何校验并执行工具调用，失败时如何返回？",
+    )
+    evidence = [Evidence(
+        doc_id="tool-executor",
+        chunk_id="c1",
+        title="tool_executor",
+        content=(
+            "Validate required fields and apply TOOL_TIMEOUT_MS. Convert retrieval rows "
+            "into Evidence. Map failures into stable error codes."
+        ),
+        score=0.9,
+        retrieval_query=plan.standalone_query,
+        retrieval_mode="hybrid",
+    )]
+    checker = AnswerCompletenessChecker(ScriptedLLM([]))
+
+    result = checker.check(
+        plan,
+        "ToolExecutor校验参数、应用超时并返回稳定错误代码 [1]。",
+        evidence,
+    )
+
+    assert result.complete is False
+    assert result.reason == "deterministic_tool_executor_contract_coverage"
+    assert result.missing_critical_facts == ["执行检索工具后将检索行转换为 Evidence 证据对象"]

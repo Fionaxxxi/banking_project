@@ -6,7 +6,7 @@ import { createAgentHeaders, getAgentBaseUrl } from '../../utils/agentClient'
 export default defineHandler(async (event) => {
   const body = await readBody(event)
   const action = String(body?.action || '')
-  const paths: Record<string, string> = { user: 'users', department: 'departments', acl: 'documents/acl' }
+  const paths: Record<string, string> = { user: 'users', department: 'departments', acl: 'documents/acl', research_policy: 'research-approval-policy', research_approver: 'research-approvers' }
   if (!paths[action]) throw new HTTPError({ statusCode: 400, statusMessage: 'invalid action' })
   const { action: _action, ...payload } = body
   try {

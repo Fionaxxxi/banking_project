@@ -4,8 +4,10 @@ import { getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
 import { useDrizzle, tables, eq } from '../../../../utils/drizzle'
 import { updateTopicSoul } from '../../../../utils/soul'
 import { saveFavoriteToDisk, removeFavoriteFromDisk } from '../../../../utils/favoriteStorage'
+import { useUserSession } from '../../../../utils/session'
 
 export default defineHandler(async (event) => {
+  const session = await useUserSession(event)
   const { id } = await getValidatedRouterParams(event, z.object({
     id: z.string()
   }).parse)
@@ -23,6 +25,11 @@ export default defineHandler(async (event) => {
   })
 
   if (!message) {
+    throw new HTTPError({ statusCode: 404, statusMessage: 'Message not found' })
+  }
+
+  const userId = session.data.user?.id || session.id!
+  if (message.chat?.userId !== userId) {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Message not found' })
   }
 

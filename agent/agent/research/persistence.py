@@ -15,6 +15,7 @@ class SQLiteResearchStore(ResearchRepository):
         self.db = sqlite3.connect(path, check_same_thread=False); self.lock = threading.RLock()
         self.db.execute("create table if not exists research_jobs(id text primary key, payload text not null)")
         self.db.execute("create table if not exists research_events(id integer primary key autoincrement, research_id text, payload text not null)"); self.db.commit()
+        self.db.execute("create table if not exists research_checkpoints(id text primary key, research_id text not null, payload text not null)"); self.db.commit()
     def save(self, job):
         with self.lock:
             job.version += 1; self.db.execute("insert or replace into research_jobs values (?, ?)", (job.research_id, job.model_dump_json())); self.db.commit(); return job
@@ -24,6 +25,20 @@ class SQLiteResearchStore(ResearchRepository):
         with self.lock: self.db.execute("insert into research_events(research_id,payload) values (?,?)", (event.research_id, event.model_dump_json())); self.db.commit()
     def list_events(self, research_id):
         return [ResearchEvent.model_validate_json(row[0]) for row in self.db.execute("select payload from research_events where research_id=? order by id", (research_id,)).fetchall()]
+    def checkpoint(self, job):
+        checkpoint_id = f"{job.research_id}:v{job.version}"
+        with self.lock:
+            self.db.execute("insert or replace into research_checkpoints values (?,?,?)", (checkpoint_id, job.research_id, job.model_dump_json()))
+            self.db.commit()
+        return checkpoint_id
+    def restore(self, checkpoint_id):
+        row = self.db.execute("select payload from research_checkpoints where id=?", (checkpoint_id,)).fetchone()
+        return ResearchJob.model_validate_json(row[0]) if row else None
+    def list_recoverable(self):
+        rows = self.db.execute("select payload from research_jobs").fetchall()
+        return [job for (payload,) in rows if (job := ResearchJob.model_validate_json(payload)).status in {"ready", "researching"}]
+    def list_jobs(self):
+        return [ResearchJob.model_validate_json(payload) for (payload,) in self.db.execute("select payload from research_jobs").fetchall()]
 
 
 class ResearchQueue:

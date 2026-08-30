@@ -26,8 +26,9 @@ olefile
 python-pptx
 beautifulsoup4
 openpyxl
-sentence-transformers
-modelscope
+sentence-transformers==6.0.0
+transformers==5.15.1
+modelscope==1.39.1
 python-dotenv>=1.0,<2
 
 # Testing

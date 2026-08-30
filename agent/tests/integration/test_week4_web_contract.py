@@ -49,9 +49,13 @@ def test_chat_response_has_web_required_fields(auth_headers) -> None:
         "citations",
         "chat_title",
         "retrieval_metrics",
+        "performance_metrics",
     }
     assert body["status"] == "success"
     assert body["trace_id"].startswith("trace-")
+    assert body["performance_metrics"]["agent_total_ms"] >= 0
+    assert body["performance_metrics"]["query_understanding_ms"] >= 0
+    assert "llm_by_stage" in body["performance_metrics"]
     assert isinstance(body["citations"], list)
     assert {"citation_id", "title", "doc_id", "chunk_id", "score", "snippet"}.issubset(
         body["citations"][0].keys()
@@ -73,6 +77,7 @@ def test_chat_error_response_keeps_web_contract(auth_headers) -> None:
         "citations": [],
         "chat_title": None,
         "retrieval_metrics": {},
+        "performance_metrics": {"agent_total_ms": body["performance_metrics"]["agent_total_ms"]},
     }
 
 

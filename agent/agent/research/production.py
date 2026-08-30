@@ -51,3 +51,20 @@ class RedisResearchQueue:
         if owner == worker_id: await self.redis.delete(key)
     async def cancel(self, research_id: str): await self.redis.set(f"{self.queue_name}:cancel:{research_id}", "1", ex=3600)
     async def is_cancelled(self, research_id: str) -> bool: return bool(await self.redis.exists(f"{self.queue_name}:cancel:{research_id}"))
+
+
+class RedisResearchLease:
+    """Atomic per-job lease preventing duplicate execution across Agent replicas."""
+    def __init__(self, url: str, *, prefix: str = "research:execution", lease_seconds: int = 120):
+        import redis.asyncio as redis
+        self.redis = redis.from_url(url, decode_responses=True)
+        self.prefix = prefix; self.lease_seconds = lease_seconds
+    def _key(self, research_id: str) -> str: return f"{self.prefix}:{research_id}"
+    async def acquire(self, research_id: str, worker_id: str) -> bool:
+        return bool(await self.redis.set(self._key(research_id), worker_id, ex=self.lease_seconds, nx=True))
+    async def heartbeat(self, research_id: str, worker_id: str) -> bool:
+        script = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('EXPIRE',KEYS[1],ARGV[2]) else return 0 end"
+        return bool(await self.redis.eval(script, 1, self._key(research_id), worker_id, self.lease_seconds))
+    async def release(self, research_id: str, worker_id: str) -> bool:
+        script = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end"
+        return bool(await self.redis.eval(script, 1, self._key(research_id), worker_id))

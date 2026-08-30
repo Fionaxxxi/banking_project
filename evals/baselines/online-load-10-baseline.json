@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "baseline_id": "online-load-concurrency-10",
+  "generated_at": "2026-08-28T23:26:27",
+  "source_report": "deploy/test-reports/online-load-20260828-232627.json",
+  "workload_identity_model": "one isolated JWT user per request",
+  "concurrency": 10,
+  "requests": 10,
+  "success_rate": 1.0,
+  "throughput_rps": 0.339,
+  "p50_ms": 25446.2,
+  "p95_ms": 29456.8,
+  "p99_ms": 29456.8,
+  "max_ms": 29456.8,
+  "thresholds": {
+    "min_success_rate": 0.95,
+    "max_p95_ms": 120000.0
+  }
+}

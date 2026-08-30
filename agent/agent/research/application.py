@@ -1,36 +1,187 @@
 from __future__ import annotations
 import asyncio
+import os
+from contextlib import suppress
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from .schemas import *
 from .store import ResearchStore
 from .planner import ResearchPlanner, PlanValidator
 from .scheduler import DagScheduler
 from agent.evidence.store import EvidenceStore
+from agent.evidence.store import ResearchEvidence
 from agent.webresearch import WebResearchClient
 
 
 class ResearchApplication:
-    def __init__(self, *, store: ResearchStore | None = None, evidence_store: EvidenceStore | None = None, web_client: WebResearchClient | None = None):
+    def __init__(self, *, store: ResearchStore | None = None, evidence_store: EvidenceStore | None = None, web_client: WebResearchClient | None = None, lease_manager=None):
         self.store = store or ResearchStore(); self.evidence_store = evidence_store or EvidenceStore()
         self.web_client = web_client or WebResearchClient()
         self.planner = ResearchPlanner(); self.validator = PlanValidator(); self.scheduler = DagScheduler()
         self._tasks: dict[str, asyncio.Task] = {}
+        self.worker_id = f"worker-{uuid4().hex[:12]}"
+        self.lease_manager = lease_manager
+        if self.lease_manager is None and os.getenv("REDIS_URL", "").strip():
+            try:
+                from .production import RedisResearchLease
+                self.lease_manager = RedisResearchLease(os.getenv("REDIS_URL"), lease_seconds=int(os.getenv("RESEARCH_LEASE_SECONDS", "120")))
+            except (ImportError, ModuleNotFoundError):
+                self.lease_manager = None
 
     def create(self, request: ResearchRequest) -> ResearchJob:
         rid = f"research-{uuid4().hex[:12]}"
         job = ResearchJob(research_id=rid, request=request, status=ResearchStatus.PLANNING)
         job.plan = self.planner.create(rid, request.query, request.source_scope)
+        job.approved_source_scope = list(request.source_scope)
+        job.budget_usage.approved_searches = job.plan.max_total_searches
         errors = self.validator.validate(job.plan)
         if errors: job.status = ResearchStatus.FAILED; job.error = ";".join(errors)
-        elif request.require_approval: job.status = ResearchStatus.AWAITING_APPROVAL
+        elif request.require_approval:
+            self._request_plan_approval(job)
         else: job.status = ResearchStatus.READY
         self.store.save(job); self.store.emit(ResearchEvent(event="plan_ready", research_id=rid, status=job.status, data={"task_count": len(job.plan.tasks)}))
         return job
 
-    def approve(self, research_id: str) -> ResearchJob:
+    def approve(self, research_id: str, *, actor_user_id: str = "system", comment: str = "", expected_version: int | None = None) -> ResearchJob:
         job = self._required(research_id)
         if job.status != ResearchStatus.AWAITING_APPROVAL: raise ValueError("job is not awaiting approval")
-        job.status = ResearchStatus.READY; self.store.save(job); self.store.emit(ResearchEvent(event="approved", research_id=research_id, status=job.status)); return job
+        if job.plan is None: raise ValueError("research plan is missing")
+        if expected_version is not None and job.plan.version != expected_version: raise ValueError("plan_version_conflict")
+        if job.approval_stage == ApprovalStage.SCOPE_CHANGE:
+            return self._approve_scope_change(job, actor_user_id=actor_user_id, comment=comment)
+        if job.approval_stage == ApprovalStage.EVIDENCE_REVIEW:
+            return self._approve_evidence(job, actor_user_id=actor_user_id, comment=comment)
+        if job.approval_stage == ApprovalStage.FINAL_REPORT:
+            return self._approve_final_report(job, actor_user_id=actor_user_id, comment=comment)
+        before = job.plan.version
+        job.approved_plan_version = before
+        job.approved_source_scope = list(job.plan.source_scope)
+        job.budget_usage.approved_searches = job.plan.max_total_searches
+        job.approval_history.append(ResearchApprovalRecord(
+            approval_id=job.approval_request_id,
+            decision=ApprovalDecision.APPROVE,
+            actor_user_id=actor_user_id,
+            comment=comment,
+            before_plan_version=before,
+            after_plan_version=before,
+        ))
+        job.approval_stage = None
+        job.approval_request_id = ""
+        job.plan.status = "approved"
+        job.status = ResearchStatus.READY
+        self.store.save(job)
+        self.store.emit(ResearchEvent(event="approved", research_id=research_id, status=job.status, data={"plan_version": before, "actor_user_id": actor_user_id}))
+        return job
+
+    def update_plan(self, research_id: str, patch: ResearchPlanPatch, *, actor_user_id: str) -> ResearchJob:
+        job = self._required(research_id)
+        if job.status != ResearchStatus.AWAITING_APPROVAL or job.approval_stage != ApprovalStage.PLAN:
+            raise ValueError("job is not awaiting plan approval")
+        if job.plan is None: raise ValueError("research plan is missing")
+        if job.plan.version != patch.expected_version: raise ValueError("plan_version_conflict")
+        updates = patch.model_dump(exclude={"expected_version"}, exclude_none=True)
+        candidate = ResearchPlan.model_validate({**job.plan.model_dump(mode="python"), **updates})
+        candidate.version = job.plan.version + 1
+        candidate.status = "draft"
+        errors = self.validator.validate(candidate)
+        if errors: raise ValueError(";".join(errors))
+        job.plan = candidate
+        self.store.save(job)
+        self.store.emit(ResearchEvent(event="plan_updated", research_id=research_id, status=job.status, data={"plan_version": candidate.version, "actor_user_id": actor_user_id}))
+        return job
+
+    def replan(self, research_id: str, *, actor_user_id: str, expected_version: int, query: str | None = None, comment: str = "") -> ResearchJob:
+        job = self._required(research_id)
+        if job.status != ResearchStatus.AWAITING_APPROVAL or job.plan is None:
+            raise ValueError("job is not awaiting plan approval")
+        if job.plan.version != expected_version: raise ValueError("plan_version_conflict")
+        before = job.plan.version
+        objective = (query or job.plan.objective).strip()
+        new_plan = self.planner.create(research_id, objective, job.plan.source_scope)
+        new_plan.version = before + 1
+        errors = self.validator.validate(new_plan)
+        if errors: raise ValueError(";".join(errors))
+        job.approval_history.append(ResearchApprovalRecord(
+            approval_id=job.approval_request_id,
+            decision=ApprovalDecision.REPLAN,
+            actor_user_id=actor_user_id,
+            comment=comment,
+            before_plan_version=before,
+            after_plan_version=new_plan.version,
+        ))
+        job.plan = new_plan
+        job.replan_count += 1
+        self._request_plan_approval(job)
+        self.store.save(job)
+        self.store.emit(ResearchEvent(event="plan_replanned", research_id=research_id, status=job.status, data={"plan_version": new_plan.version, "actor_user_id": actor_user_id}))
+        return job
+
+    def reject(self, research_id: str, *, actor_user_id: str, expected_version: int, comment: str = "") -> ResearchJob:
+        job = self._required(research_id)
+        if job.status != ResearchStatus.AWAITING_APPROVAL or job.plan is None:
+            raise ValueError("job is not awaiting plan approval")
+        if job.plan.version != expected_version: raise ValueError("plan_version_conflict")
+        job.approval_history.append(ResearchApprovalRecord(
+            approval_id=job.approval_request_id,
+            stage=job.approval_stage or ApprovalStage.PLAN,
+            decision=ApprovalDecision.REJECT,
+            actor_user_id=actor_user_id,
+            comment=comment,
+            before_plan_version=job.plan.version,
+            after_plan_version=job.plan.version,
+        ))
+        job.approval_stage = None
+        job.approval_request_id = ""
+        job.pending_change = None
+        job.status = ResearchStatus.CANCELLED
+        self.store.save(job)
+        self.store.emit(ResearchEvent(event="approval_rejected", research_id=research_id, status=job.status, message=comment, data={"actor_user_id": actor_user_id}))
+        return job
+
+    def decide(self, research_id: str, decision: ResearchApprovalDecision, *, actor_user_id: str) -> ResearchJob:
+        current = self._required(research_id)
+        if decision.idempotency_key and decision.idempotency_key in current.processed_decision_keys:
+            return current
+        if current.approval_stage == ApprovalStage.SCOPE_CHANGE:
+            if decision.decision == ApprovalDecision.APPROVE:
+                return self._remember_decision(self.approve(research_id, actor_user_id=actor_user_id, comment=decision.comment, expected_version=decision.expected_version), decision.idempotency_key)
+            if decision.decision == ApprovalDecision.CONTINUE_WITH_GAPS:
+                return self._remember_decision(self._continue_with_gaps(current, actor_user_id=actor_user_id, comment=decision.comment, expected_version=decision.expected_version), decision.idempotency_key)
+            if decision.decision == ApprovalDecision.REJECT:
+                return self._remember_decision(self.reject(research_id, actor_user_id=actor_user_id, expected_version=decision.expected_version, comment=decision.comment), decision.idempotency_key)
+            raise ValueError("unsupported scope approval decision")
+        if current.approval_stage == ApprovalStage.EVIDENCE_REVIEW:
+            result = self._decide_evidence(current, decision, actor_user_id)
+            return self._remember_decision(result, decision.idempotency_key)
+        if current.approval_stage == ApprovalStage.FINAL_REPORT:
+            result = self._decide_final_report(current, decision, actor_user_id)
+            return self._remember_decision(result, decision.idempotency_key)
+        if decision.decision == ApprovalDecision.APPROVE:
+            if decision.plan_patch is not None:
+                job = self.update_plan(research_id, decision.plan_patch, actor_user_id=actor_user_id)
+                expected_version = job.plan.version
+            else:
+                expected_version = decision.expected_version
+            return self._remember_decision(self.approve(research_id, actor_user_id=actor_user_id, comment=decision.comment, expected_version=expected_version), decision.idempotency_key)
+        if decision.decision == ApprovalDecision.REVISE:
+            if decision.plan_patch is None: raise ValueError("plan_patch is required for revise")
+            before = decision.plan_patch.expected_version
+            job = self.update_plan(research_id, decision.plan_patch, actor_user_id=actor_user_id)
+            job.approval_history.append(ResearchApprovalRecord(
+                approval_id=job.approval_request_id,
+                decision=ApprovalDecision.REVISE,
+                actor_user_id=actor_user_id,
+                comment=decision.comment,
+                before_plan_version=before,
+                after_plan_version=job.plan.version,
+            ))
+            self.store.save(job)
+            return self._remember_decision(job, decision.idempotency_key)
+        if decision.decision == ApprovalDecision.REPLAN:
+            return self._remember_decision(self.replan(research_id, actor_user_id=actor_user_id, expected_version=decision.expected_version, query=decision.replan_query, comment=decision.comment), decision.idempotency_key)
+        if decision.decision == ApprovalDecision.REJECT:
+            return self._remember_decision(self.reject(research_id, actor_user_id=actor_user_id, expected_version=decision.expected_version, comment=decision.comment), decision.idempotency_key)
+        raise ValueError("unsupported approval decision")
 
     def start(self, research_id: str) -> ResearchJob:
         """Start a job in the current API event loop and return immediately."""
@@ -40,11 +191,42 @@ class ResearchApplication:
             return job
         if job.status not in {ResearchStatus.READY, ResearchStatus.RESEARCHING}:
             raise ValueError("job is not ready")
+        job.run_generation += 1
+        self.store.save(job)
         self.store.emit(ResearchEvent(event="job_queued", research_id=research_id, status=job.status))
-        task = asyncio.create_task(self.run(research_id), name=f"research:{research_id}")
+        task = asyncio.create_task(self._run_with_lease(research_id), name=f"research:{research_id}")
         self._tasks[research_id] = task
         task.add_done_callback(lambda _task: self._tasks.pop(research_id, None))
         return job
+
+    def _remember_decision(self, job: ResearchJob, key: str) -> ResearchJob:
+        if key and key not in job.processed_decision_keys:
+            job.processed_decision_keys.append(key)
+            job.processed_decision_keys = job.processed_decision_keys[-100:]
+            self.store.save(job)
+        return job
+
+    async def _run_with_lease(self, research_id: str) -> ResearchJob:
+        if self.lease_manager is None:
+            return await self.run(research_id)
+        if not await self.lease_manager.acquire(research_id, self.worker_id):
+            self.store.emit(ResearchEvent(event="execution_lease_contended", research_id=research_id, status=self._required(research_id).status))
+            return self._required(research_id)
+        stop = asyncio.Event()
+        async def heartbeat():
+            while not stop.is_set():
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=max(5, self.lease_manager.lease_seconds // 3))
+                except asyncio.TimeoutError:
+                    if not await self.lease_manager.heartbeat(research_id, self.worker_id):
+                        return
+        beat = asyncio.create_task(heartbeat())
+        try:
+            return await self.run(research_id)
+        finally:
+            stop.set(); beat.cancel()
+            with suppress(asyncio.CancelledError): await beat
+            await self.lease_manager.release(research_id, self.worker_id)
 
     def cancel(self, research_id: str) -> ResearchJob:
         job = self._required(research_id)
@@ -63,10 +245,22 @@ class ResearchApplication:
         self.store.emit(ResearchEvent(event="job_started", research_id=research_id, status=job.status))
         worker = worker or self._default_worker
         try:
-            while True:
+            while job.execution_phase == "research":
                 ready = self.scheduler.ready_tasks(job.plan)
                 if not ready: break
                 batch = ready[:job.plan.max_parallel_tasks]
+                requested_sources = sorted({scope for task in batch for scope in (task.source_scope or job.plan.source_scope)})
+                unapproved_sources = sorted(set(requested_sources) - set(job.approved_source_scope))
+                batch_searches = sum(task.max_searches for task in batch)
+                requested_budget = job.budget_usage.consumed_searches + batch_searches
+                if not job.continue_with_gaps and (unapproved_sources or requested_budget > job.budget_usage.approved_searches):
+                    self._request_scope_approval(job, unapproved_sources, requested_budget, [task.task_id for task in ready])
+                    job.checkpoint_id = self.store.checkpoint(job)
+                    self.store.save(job)
+                    self.store.emit(ResearchEvent(event="scope_change_requested", research_id=research_id, status=job.status, data=job.pending_change.model_dump(mode="json")))
+                    return job
+                if job.continue_with_gaps and requested_budget > job.budget_usage.approved_searches:
+                    break
                 for task in batch:
                     task.status = TaskStatus.RUNNING
                     self.store.emit(ResearchEvent(event="task_started", research_id=research_id, status=job.status, data={"task_id": task.task_id, "question": task.question}))
@@ -78,13 +272,35 @@ class ResearchApplication:
                         self.store.emit(ResearchEvent(event="task_failed", research_id=research_id, status=job.status, message=str(result), data={"task_id": task.task_id}))
                     else:
                         task.status = TaskStatus.SUCCEEDED; task.evidence_ids.extend(result or [])
+                        job.budget_usage.consumed_searches += task.max_searches
+                        if any(str(scope).lower() in {"web", "internet", "web_research"} for scope in (task.source_scope or job.plan.source_scope)):
+                            job.budget_usage.external_searches += 1
                         self.store.emit(ResearchEvent(event="task_completed", research_id=research_id, status=job.status, data={"task_id": task.task_id, "evidence_count": len(result or [])}))
                 job.evidence_ids = [eid for task in job.plan.tasks for eid in task.evidence_ids]
+                self._snapshot_evidence(job)
                 job.checkpoint_id = self.store.checkpoint(job); self.store.save(job)
+            if job.execution_phase == "research":
+                job.evidence_review = self._build_evidence_review(job)
+                if job.request.require_evidence_approval:
+                    job.execution_phase = "synthesis"
+                    self._request_approval(job, ApprovalStage.EVIDENCE_REVIEW)
+                    self.store.save(job)
+                    self.store.emit(ResearchEvent(event="evidence_review_requested", research_id=research_id, status=job.status, data=job.evidence_review.model_dump(mode="json")))
+                    return job
+                job.execution_phase = "synthesis"
             job.status = ResearchStatus.SYNTHESIZING
-            job.report = self._write_report(job)
+            job.draft_report = self._write_report(job)
+            job.report_version += 1
             job.status = ResearchStatus.VERIFYING
             if not job.evidence_ids and any(task.critical for task in job.plan.tasks): raise ValueError("insufficient_evidence")
+            if job.request.require_report_approval:
+                job.execution_phase = "final_approval"
+                self._request_approval(job, ApprovalStage.FINAL_REPORT)
+                self.store.save(job)
+                self.store.emit(ResearchEvent(event="report_approval_requested", research_id=research_id, status=job.status, data={"report_version": job.report_version}))
+                return job
+            job.report = job.draft_report
+            job.approved_report_version = job.report_version
             job.status = ResearchStatus.COMPLETED; self.store.save(job); self.store.emit(ResearchEvent(event="job_completed", research_id=research_id, status=job.status)); return job
         except asyncio.CancelledError:
             job.status = ResearchStatus.CANCELLED; self.store.save(job)
@@ -112,6 +328,7 @@ class ResearchApplication:
                 metadata={"score": row.get("score", 0.0), "chunk_id": row.get("chunk_id", "")},
             )
             evidence_ids.append(evidence.evidence_id)
+            job.evidence_payloads[evidence.evidence_id] = evidence.model_dump(mode="json")
         return evidence_ids
 
     async def _web_worker(self, job, task):
@@ -124,6 +341,7 @@ class ResearchApplication:
                 continue
             evidence = self.evidence_store.add_web_result(job.research_id, task.task_id, fetched)
             evidence_ids.append(evidence.evidence_id)
+            job.evidence_payloads[evidence.evidence_id] = evidence.model_dump(mode="json")
         return evidence_ids
 
     def _write_report(self, job):
@@ -131,11 +349,220 @@ class ResearchApplication:
         for task in job.plan.tasks:
             lines.append(f"- {task.question}：{task.status.value}，证据 {len(task.evidence_ids)} 条")
             for evidence_id in task.evidence_ids:
-                evidence = self.evidence_store.get(evidence_id)
+                evidence = self._get_evidence(job, evidence_id)
                 if evidence:
                     excerpt = " ".join(evidence.excerpt.split())[:300]
                     lines.append(f"  - [证据 {evidence.evidence_id}] {excerpt}（来源：{evidence.canonical_uri}）")
         return "\n".join(lines)
+
+    def list_evidence(self, job: ResearchJob) -> list[ResearchEvidence]:
+        return [item for evidence_id in job.evidence_ids if (item := self._get_evidence(job, evidence_id)) is not None]
+
+    def _get_evidence(self, job: ResearchJob, evidence_id: str) -> ResearchEvidence | None:
+        item = self.evidence_store.get(evidence_id)
+        if item is None and evidence_id in job.evidence_payloads:
+            item = self.evidence_store.add(ResearchEvidence.model_validate(job.evidence_payloads[evidence_id]))
+        return item
+
+    def _snapshot_evidence(self, job: ResearchJob) -> None:
+        for evidence_id in job.evidence_ids:
+            if item := self.evidence_store.get(evidence_id):
+                job.evidence_payloads[evidence_id] = item.model_dump(mode="json")
+
+    def _build_evidence_review(self, job: ResearchJob) -> EvidenceReviewSummary:
+        evidence = self.list_evidence(job)
+        covered = sorted({item.task_id for item in evidence})
+        missing = [task.task_id for task in job.plan.tasks if task.critical and task.task_id not in covered]
+        sources: dict[str, int] = {}
+        claims: dict[str, dict[str, list[str]]] = {}
+        for item in evidence:
+            sources[item.source_type] = sources.get(item.source_type, 0) + 1
+            key, value = item.metadata.get("claim_key"), item.metadata.get("claim_value")
+            if key and value is not None:
+                claims.setdefault(str(key), {}).setdefault(str(value), []).append(item.evidence_id)
+        conflicts = [EvidenceConflict(claim_key=key, values=sorted(values), evidence_ids=sorted(eid for ids in values.values() for eid in ids)) for key, values in claims.items() if len(values) > 1]
+        return EvidenceReviewSummary(total_count=len(evidence), included_count=len(evidence), covered_task_ids=covered, missing_task_ids=missing, source_distribution=sources, conflicts=conflicts)
+
+    @staticmethod
+    def _request_approval(job: ResearchJob, stage: ApprovalStage) -> None:
+        job.status = ResearchStatus.AWAITING_APPROVAL
+        job.approval_stage = stage
+        job.approval_request_id = f"approval-{uuid4().hex[:12]}"
+        ResearchApplication._set_approval_deadline(job)
+
+    def _record_stage_decision(self, job: ResearchJob, stage: ApprovalStage, decision: ApprovalDecision, actor: str, comment: str) -> None:
+        job.approval_history.append(ResearchApprovalRecord(approval_id=job.approval_request_id, stage=stage, decision=decision, actor_user_id=actor, comment=comment, before_plan_version=job.plan.version, after_plan_version=job.plan.version))
+
+    def _exclude_evidence(self, job: ResearchJob, evidence_ids: list[str]) -> None:
+        requested = set(evidence_ids)
+        allowed = requested & set(job.evidence_ids)
+        job.excluded_evidence_ids = sorted(set(job.excluded_evidence_ids) | allowed)
+        for task in job.plan.tasks:
+            task.evidence_ids = [eid for eid in task.evidence_ids if eid not in allowed]
+        job.evidence_ids = [eid for eid in job.evidence_ids if eid not in allowed]
+        job.evidence_review = self._build_evidence_review(job)
+
+    def _approve_evidence(self, job: ResearchJob, *, actor_user_id: str, comment: str) -> ResearchJob:
+        self._record_stage_decision(job, ApprovalStage.EVIDENCE_REVIEW, ApprovalDecision.APPROVE, actor_user_id, comment)
+        job.approval_stage = None; job.approval_request_id = ""; job.status = ResearchStatus.READY
+        self.store.save(job); return job
+
+    def _decide_evidence(self, job: ResearchJob, decision: ResearchApprovalDecision, actor: str) -> ResearchJob:
+        if job.plan.version != decision.expected_version: raise ValueError("plan_version_conflict")
+        self._exclude_evidence(job, decision.excluded_evidence_ids)
+        if decision.decision in {ApprovalDecision.APPROVE, ApprovalDecision.CONTINUE_WITH_GAPS}:
+            if decision.decision == ApprovalDecision.CONTINUE_WITH_GAPS: job.continue_with_gaps = True
+            self._record_stage_decision(job, ApprovalStage.EVIDENCE_REVIEW, decision.decision, actor, decision.comment)
+            job.approval_stage = None; job.approval_request_id = ""; job.status = ResearchStatus.READY
+            self.store.save(job); return job
+        if decision.decision == ApprovalDecision.REVISE and decision.rerun_task_ids:
+            self._reset_tasks(job, decision.rerun_task_ids)
+            self._record_stage_decision(job, ApprovalStage.EVIDENCE_REVIEW, decision.decision, actor, decision.comment)
+            job.approval_stage = None; job.approval_request_id = ""; job.execution_phase = "research"; job.status = ResearchStatus.READY
+            self.store.save(job); return job
+        if decision.decision == ApprovalDecision.REJECT:
+            return self.reject(job.research_id, actor_user_id=actor, expected_version=decision.expected_version, comment=decision.comment)
+        raise ValueError("unsupported evidence approval decision")
+
+    def _approve_final_report(self, job: ResearchJob, *, actor_user_id: str, comment: str) -> ResearchJob:
+        self._record_stage_decision(job, ApprovalStage.FINAL_REPORT, ApprovalDecision.APPROVE, actor_user_id, comment)
+        job.report = job.draft_report; job.approved_report_version = job.report_version
+        job.approval_stage = None; job.approval_request_id = ""; job.status = ResearchStatus.COMPLETED
+        self.store.save(job); self.store.emit(ResearchEvent(event="job_completed", research_id=job.research_id, status=job.status)); return job
+
+    def _decide_final_report(self, job: ResearchJob, decision: ResearchApprovalDecision, actor: str) -> ResearchJob:
+        if job.plan.version != decision.expected_version: raise ValueError("plan_version_conflict")
+        if decision.decision == ApprovalDecision.APPROVE:
+            return self._approve_final_report(job, actor_user_id=actor, comment=decision.comment)
+        if decision.decision == ApprovalDecision.REVISE and decision.rerun_task_ids:
+            self._record_stage_decision(job, ApprovalStage.FINAL_REPORT, decision.decision, actor, decision.comment)
+            self._reset_tasks(job, decision.rerun_task_ids)
+            job.section_feedback.update(decision.section_feedback)
+            job.approval_stage = None; job.approval_request_id = ""; job.execution_phase = "research"; job.status = ResearchStatus.READY
+            self.store.save(job); return job
+        if decision.decision == ApprovalDecision.REVISE:
+            self._record_stage_decision(job, ApprovalStage.FINAL_REPORT, decision.decision, actor, decision.comment)
+            job.section_feedback.update(decision.section_feedback)
+            feedback = "\n\n## 审批修改意见\n" + "\n".join(f"- {key}：{value}" for key, value in job.section_feedback.items())
+            job.draft_report = self._write_report(job) + feedback
+            job.report_version += 1
+            self._request_approval(job, ApprovalStage.FINAL_REPORT)
+            self.store.save(job); return job
+        if decision.decision == ApprovalDecision.REJECT:
+            return self.reject(job.research_id, actor_user_id=actor, expected_version=decision.expected_version, comment=decision.comment)
+        raise ValueError("unsupported report approval decision")
+
+    def _reset_tasks(self, job: ResearchJob, task_ids: list[str]) -> None:
+        selected = set(task_ids)
+        removed = set()
+        rerun_budget = 0
+        for task in job.plan.tasks:
+            if task.task_id in selected:
+                removed.update(task.evidence_ids); task.evidence_ids = []; task.status = TaskStatus.PENDING
+                rerun_budget += task.max_searches
+        job.budget_usage.approved_searches += rerun_budget
+        job.evidence_ids = [eid for eid in job.evidence_ids if eid not in removed]
+        job.draft_report = ""; job.report = ""; job.approved_report_version = 0
+
+    @staticmethod
+    def _request_plan_approval(job: ResearchJob) -> None:
+        job.status = ResearchStatus.AWAITING_APPROVAL
+        job.approval_stage = ApprovalStage.PLAN
+        job.approval_request_id = f"approval-{uuid4().hex[:12]}"
+        if job.plan is not None:
+            job.plan.status = "draft"
+        ResearchApplication._set_approval_deadline(job)
+
+    @staticmethod
+    def _request_scope_approval(job: ResearchJob, sources: list[str], requested_budget: int, remaining: list[str]) -> None:
+        reasons = []
+        if sources: reasons.append("new_source")
+        if requested_budget > job.budget_usage.approved_searches: reasons.append("search_budget")
+        job.status = ResearchStatus.AWAITING_APPROVAL
+        job.approval_stage = ApprovalStage.SCOPE_CHANGE
+        job.approval_request_id = f"approval-{uuid4().hex[:12]}"
+        job.pending_change = ResearchPendingChange(
+            reason="+".join(reasons), requested_sources=sources,
+            current_budget=job.budget_usage.approved_searches,
+            requested_budget=requested_budget, remaining_task_ids=remaining,
+        )
+        ResearchApplication._set_approval_deadline(job)
+
+    @staticmethod
+    def _set_approval_deadline(job: ResearchJob) -> None:
+        now = datetime.now(timezone.utc)
+        job.approval_requested_at = now
+        job.approval_expires_at = now + timedelta(seconds=job.request.approval_timeout_seconds)
+        job.approval_timeout_action = job.request.approval_timeout_action
+        job.approval_overdue = False
+
+    def enforce_approval_timeout(self, job: ResearchJob, *, now: datetime | None = None) -> ResearchJob:
+        now = now or datetime.now(timezone.utc)
+        if job.status != ResearchStatus.AWAITING_APPROVAL or not job.approval_expires_at or now < job.approval_expires_at:
+            return job
+        if job.approval_overdue and job.approval_timeout_action == "wait":
+            return job
+        job.approval_overdue = True
+        if job.approval_timeout_action == "cancel":
+            job.status = ResearchStatus.CANCELLED
+            job.error = "approval_timeout"
+            job.approval_stage = None
+            self.store.emit(ResearchEvent(event="approval_timed_out", research_id=job.research_id, status=job.status))
+        self.store.save(job)
+        return job
+
+    def scan_approval_timeouts(self, *, now: datetime | None = None) -> list[str]:
+        changed = []
+        for job in self.store.list_jobs():
+            before = (job.status, job.approval_overdue)
+            current = self.enforce_approval_timeout(job, now=now)
+            if (current.status, current.approval_overdue) != before:
+                changed.append(current.research_id)
+        return changed
+
+    def _approve_scope_change(self, job: ResearchJob, *, actor_user_id: str, comment: str) -> ResearchJob:
+        if job.pending_change is None: raise ValueError("scope change is missing")
+        before = job.plan.version
+        job.approved_source_scope = sorted(set(job.approved_source_scope) | set(job.pending_change.requested_sources))
+        job.budget_usage.approved_searches = max(job.budget_usage.approved_searches, job.pending_change.requested_budget)
+        job.approval_history.append(ResearchApprovalRecord(
+            approval_id=job.approval_request_id, stage=ApprovalStage.SCOPE_CHANGE,
+            decision=ApprovalDecision.APPROVE, actor_user_id=actor_user_id, comment=comment,
+            before_plan_version=before, after_plan_version=before,
+        ))
+        job.pending_change = None; job.approval_stage = None; job.approval_request_id = ""; job.status = ResearchStatus.READY
+        self.store.save(job)
+        self.store.emit(ResearchEvent(event="scope_change_approved", research_id=job.research_id, status=job.status))
+        return job
+
+    def _continue_with_gaps(self, job: ResearchJob, *, actor_user_id: str, comment: str, expected_version: int) -> ResearchJob:
+        if job.plan is None or job.plan.version != expected_version: raise ValueError("plan_version_conflict")
+        job.approval_history.append(ResearchApprovalRecord(
+            approval_id=job.approval_request_id, stage=ApprovalStage.SCOPE_CHANGE,
+            decision=ApprovalDecision.CONTINUE_WITH_GAPS, actor_user_id=actor_user_id, comment=comment,
+            before_plan_version=job.plan.version, after_plan_version=job.plan.version,
+        ))
+        remaining = set(job.pending_change.remaining_task_ids if job.pending_change else [])
+        for task in job.plan.tasks:
+            if task.task_id in remaining and task.status in {TaskStatus.PENDING, TaskStatus.READY}:
+                task.status = TaskStatus.CANCELLED
+                task.critical = False
+        job.continue_with_gaps = True; job.pending_change = None; job.approval_stage = None; job.approval_request_id = ""; job.status = ResearchStatus.READY
+        self.store.save(job)
+        self.store.emit(ResearchEvent(event="scope_change_declined", research_id=job.research_id, status=job.status))
+        return job
+
+    def recover_pending(self) -> list[str]:
+        recovered = []
+        for job in self.store.list_recoverable():
+            if job.status == ResearchStatus.RESEARCHING:
+                for task in job.plan.tasks if job.plan else []:
+                    if task.status == TaskStatus.RUNNING: task.status = TaskStatus.PENDING
+                job.status = ResearchStatus.READY
+                self.store.save(job)
+            self.start(job.research_id)
+            recovered.append(job.research_id)
+        return recovered
 
     def _required(self, rid):
         job = self.store.get(rid)
@@ -143,5 +570,12 @@ class ResearchApplication:
         return job
 
 
-_default_application = ResearchApplication()
+def _default_store():
+    path = os.getenv("RESEARCH_DB_PATH", "").strip()
+    if path:
+        from .persistence import SQLiteResearchStore
+        return SQLiteResearchStore(path)
+    return ResearchStore()
+
+_default_application = ResearchApplication(store=_default_store())
 def get_research_application() -> ResearchApplication: return _default_application

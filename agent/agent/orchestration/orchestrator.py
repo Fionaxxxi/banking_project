@@ -1,6 +1,7 @@
 """Cross-component Agent orchestration for the CP2 request lifecycle."""
 
 from dataclasses import dataclass
+import time
 from typing import Any
 
 from agent.config.settings import settings
@@ -30,6 +31,7 @@ class OrchestrationResult:
     retrieval_mode: str
     top_k: int
     subquery_routing: SubQueryRoutingResult
+    performance_metrics: dict[str, float]
 
 
 class AgentOrchestrator:
@@ -75,19 +77,31 @@ class AgentOrchestrator:
     ) -> OrchestrationResult:
         """Run the complete CP2 Agent pipeline for one Chat request."""
 
+        started = time.perf_counter()
         history = self._read_history(request.session_id, request.query)
+        memory_context_ms = (time.perf_counter() - started) * 1000
+
+        started = time.perf_counter()
         plan = self._resolve_query_plan(request, query_plan, history)
+        query_understanding_ms = (time.perf_counter() - started) * 1000
+
+        started = time.perf_counter()
         policy = self.policy_router.route(plan)
+        policy_routing_ms = (time.perf_counter() - started) * 1000
+
+        started = time.perf_counter()
         subquery_routing = (
             self.subquery_router.route(plan)
             if self.subquery_router is not None
             else SubQueryRoutingResult(is_complex=len(plan.sub_queries) >= 2)
         )
+        subquery_routing_ms = (time.perf_counter() - started) * 1000
         retrieval_mode, top_k = self._effective_retrieval_options(
             request,
             policy,
         )
         is_first = request.is_first_message if request.is_first_message is not None else (len(history) == 0)
+        started = time.perf_counter()
         run_result = self.runner.run(
             plan,
             policy=policy,
@@ -100,6 +114,7 @@ class AgentOrchestrator:
             top_k=top_k,
             is_first_message=is_first,
         )
+        agent_runtime_ms = (time.perf_counter() - started) * 1000
         return OrchestrationResult(
             query_plan=plan,
             policy=policy,
@@ -108,6 +123,13 @@ class AgentOrchestrator:
             retrieval_mode=retrieval_mode,
             top_k=top_k,
             subquery_routing=subquery_routing,
+            performance_metrics={
+                "memory_context_ms": round(memory_context_ms, 2),
+                "query_understanding_ms": round(query_understanding_ms, 2),
+                "policy_routing_ms": round(policy_routing_ms, 2),
+                "subquery_routing_ms": round(subquery_routing_ms, 2),
+                "agent_runtime_ms": round(agent_runtime_ms, 2),
+            },
         )
 
     def validate_citations(
