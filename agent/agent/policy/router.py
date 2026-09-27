@@ -7,31 +7,35 @@ class IntentPolicyRouter:
 
     _POLICIES = {
         QueryIntent.KNOWLEDGE_QA: IntentPolicy(
-            candidate_tools=("search_documents",),
+            candidate_tools=("search_documents", "get_document", "search_tables", "calculate", "recall_memory"),
+            max_tool_calls=4,
         ),
         QueryIntent.DOCUMENT_SEARCH: IntentPolicy(
-            candidate_tools=("search_documents",),
+            candidate_tools=("search_documents", "get_document"),
             retrieval_strategy="bm25",
             evidence_policy="document_identity",
             assembly_strategy="document_order",
             answer_style="document_list",
             top_k=10,
+            max_tool_calls=3,
         ),
         QueryIntent.SUMMARIZATION: IntentPolicy(
-            candidate_tools=("search_documents",),
+            candidate_tools=("search_documents", "get_document", "search_tables", "generate_report"),
             retrieval_strategy="hybrid",
             evidence_policy="topic_coverage",
             assembly_strategy="document_order",
             answer_style="structured_summary",
             top_k=10,
+            max_tool_calls=4,
         ),
         QueryIntent.COMPARISON: IntentPolicy(
-            candidate_tools=("search_documents",),
+            candidate_tools=("search_documents", "get_document", "search_tables", "calculate", "compare_evidence"),
             retrieval_strategy="hybrid",
             evidence_policy="bilateral_coverage",
             assembly_strategy="group_by_target",
             answer_style="comparison_table",
             top_k=5,
+            max_tool_calls=5,
         ),
         QueryIntent.CASUAL_CHAT: IntentPolicy(
             retrieval_strategy="none",

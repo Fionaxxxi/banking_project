@@ -83,6 +83,16 @@ class EvidenceGate:
 
         if policy.evidence_policy == "bilateral_coverage":
             targets = self._comparison_targets(query_plan)
+            single_target_comparison = False
+            if not targets and re.search(
+                r"(?:对比|比较|compare|versus|\bvs\.?\b)",
+                query_plan.standalone_query.casefold(),
+            ):
+                # Some comparisons concern two metrics of the same entity and
+                # legitimately need one retrieval query rather than two source
+                # sub-queries. Still apply the strict metric/value checks below.
+                targets = [query_plan.standalone_query]
+                single_target_comparison = True
             missing = [
                 target
                 for target in targets
@@ -90,7 +100,9 @@ class EvidenceGate:
             ]
             accepted = bool(targets) and not missing
             reason = (
-                "comparison_coverage_sufficient"
+                "single_query_comparison_coverage_sufficient"
+                if accepted and single_target_comparison
+                else "comparison_coverage_sufficient"
                 if accepted
                 else (
                     "comparison_sub_queries_missing"

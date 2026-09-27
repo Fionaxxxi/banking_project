@@ -18,6 +18,10 @@ deploy/test-reports/
 .pytest_cache/
 pytest-cache-files-*/
 .test-tmp/
+.test-runtime/
+.test-runtime-*/
+test-runtime/
+test-tmp-*/
 .cache/
 .pnpm-store/
 .vscode/
@@ -51,6 +55,8 @@ models/
 .idea/
 .tmp/
 .codex_spreadsheet/
+.artifact-work/
+.impeccable/
 outputs/
 eval/reports/
 evals/financebench_open_source.jsonl

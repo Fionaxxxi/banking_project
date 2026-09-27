@@ -142,13 +142,20 @@ class AgentRunner:
                 # next model turn is answer generation. Hiding tool schemas at
                 # that point prevents providers from requesting the identical
                 # search again instead of consuming the observation.
+                post_evidence_schemas = [
+                    schema for schema in schemas
+                    if schema.get("function", {}).get("name") in {"calculate", "compare_evidence", "generate_report"}
+                ]
                 available_tools = schemas if not state.evidence else None
                 if state.evidence:
                     # Start answer generation from a clean evidence-only prompt.
                     # Replaying the prior assistant tool call can make some
                     # providers request the same tool again even when schemas
                     # are hidden, which then costs a second answer-model call.
-                    response = self._generate_from_clean_evidence_context(state)
+                    if post_evidence_schemas and not state.post_evidence_tool_used:
+                        response = self._chat_with_post_evidence_tools(state, post_evidence_schemas)
+                    else:
+                        response = self._generate_from_clean_evidence_context(state)
                 elif available_tools:
                     response = self.llm.chat(state.messages, tools=available_tools)
                 else:
@@ -185,7 +192,17 @@ class AgentRunner:
                     error_code="invalid_tool_calls",
                 )
 
-            if state.evidence and tool_calls:
+            post_requested = {
+                self._tool_name(call) for call in tool_calls
+            } if tool_calls else set()
+            valid_post_request = bool(
+                state.evidence
+                and tool_calls
+                and not state.post_evidence_tool_used
+                and post_requested
+                and post_requested <= {"calculate", "compare_evidence", "generate_report"}
+            )
+            if state.evidence and tool_calls and not valid_post_request:
                 logger.warning(
                     "[POST_EVIDENCE_TOOL_CALL_IGNORED] trace_id=%s iteration=%s calls=%s",
                     trace_id,
@@ -474,6 +491,12 @@ class AgentRunner:
                         )
 
                     state.evidence = self._merge_evidence([], evidence)
+                elif state.evidence and tool_name in {"calculate", "compare_evidence", "generate_report"}:
+                    state.post_evidence_tool_used = True
+                    state.post_tool_results.append({
+                        "tool_name": tool_name,
+                        "result": observation,
+                    })
 
                 state.messages.append(
                     {
@@ -665,7 +688,7 @@ class AgentRunner:
                     result.error_message or "工具执行失败，请稍后重试。",
                 )
             evidence = [item.model_dump() for item in result.evidence]
-            if tool_name == "search_documents":
+            if tool_name in {"search_documents", "get_document", "search_tables", "web_research"}:
                 return self._format_search_observation(evidence), evidence, True
             return self._stringify_result(result.data or {}), evidence, False
 
@@ -802,6 +825,34 @@ class AgentRunner:
         )
         return self._format_search_observation(evidence), evidence, True
 
+    def _chat_with_post_evidence_tools(
+        self,
+        state: AgentState,
+        tools: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        evidence_context = self._format_search_observation(state.evidence)
+        return self.llm.chat(
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        f"{SYSTEM_ROLE}\n\n{ANSWER_RULES}\n\n"
+                        "Retrieval evidence is already accepted. Do not search again. "
+                        "You may call at most one supplied post-processing tool when a calculation, "
+                        "comparison matrix, or report draft materially improves the answer; otherwise answer now."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"Original question: {state.query_plan.original_query}\n"
+                        f"Accepted evidence:\n{evidence_context}"
+                    ),
+                },
+            ],
+            tools=tools,
+        )
+
     def _generate_from_clean_evidence_context(
         self,
         state: AgentState,
@@ -819,6 +870,7 @@ class AgentRunner:
             state.evidence,
         )
         evidence_context = self._format_search_observation(state.evidence)
+        post_tool_context = json.dumps(state.post_tool_results, ensure_ascii=False) if state.post_tool_results else "none"
         response = self._chat_for_answer(
             state,
             [
@@ -839,7 +891,8 @@ class AgentRunner:
                         f"Original question: {state.query_plan.original_query}\n"
                         f"Standalone question: {state.query_plan.standalone_query}\n"
                         f"Answer style: {state.query_plan.intent.value}\n\n"
-                        f"Accepted evidence:\n{evidence_context}"
+                        f"Accepted evidence:\n{evidence_context}\n\n"
+                        f"Validated post-processing results:\n{post_tool_context}"
                     ),
                 },
             ],

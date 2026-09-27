@@ -1,6 +1,6 @@
 # Bank Agent 完整架构、能力设计、测试结果与迭代流程
 
-> 文档版本：2026-08-22  
+> 文档版本：2026-08-31
 > 适用目录：`D:\bank_agent`  
 > 当前结论：核心业务、生产部署、权限隔离、附件入库、在线问答、异步 Deep Research、报告导出、结构化提取、Confluence/飞书连接器与自动化验收已形成闭环。
 
@@ -16,6 +16,65 @@
 4. **结构化内容优先保真**：PDF、Word、PowerPoint、Excel、CSV、HTML、Markdown、TXT、JSON 均进入统一 Document IR；表格保留行列、公式、工作表、页码、坐标和单元格来源，可计算结构质量评分。
 5. **证据化回答与质量观测**：回答包含文档、分块、来源链接、分数和片段；系统记录检索模式、候选、耗时、LLM 阶段指标、引用数量和在线负载指标。
 6. **可生产运行**：Web、Agent、PostgreSQL、Redis 使用生产 Compose；Milvus、etcd、MinIO 提供向量基础设施；健康检查、就绪检查、离线模型缓存、自动重启和一键验收均已具备。
+
+### 1.1 Agent 八工具体系
+
+普通问答并不是固定只调用一次 RAG 检索。系统通过统一 ToolRegistry 向模型提供八个生产工具，再由“意图策略裁剪 + LLM Function Calling + 服务端权限校验”共同决定本轮实际调用。工具不会全部无条件塞入每次请求；不同问题只开放必要集合，从而减少选错工具、无效循环和 Token 消耗。
+
+| 工具 | 解决的问题与典型触发场景 | 主要输入 | 结构化输出 | 安全与质量边界 |
+| --- | --- | --- | --- | --- |
+| `search_documents` | 用户询问制度、报告、定义、原因或跨文档事实时，从企业知识库召回证据 | query、top_k、BM25/vector/hybrid 模式；ACL 过滤由服务端注入 | 文档、分块、标题、正文、来源、分数和检索轨迹 | BM25 与 Milvus 都先按授权 doc_ids 过滤；RRF、重排、Parent-Child 聚合后生成 Evidence |
+| `get_document` | 已定位文档后，需要读取指定章节、页码或更完整上下文 | doc_id、section、page_start/page_end、max_chars | 授权原文、命中块数、页码范围和截断状态 | 每次读取重新检查租户、用户、部门和文档 ACL；限制最大正文长度 |
+| `search_tables` | 查询 LCR、NSFR、资本充足率、年份或金额等表格指标 | query、metrics、years、top_k | 表头、数据行、单位、页码、单元格范围、doc_id 和分数 | 只扫描已授权文档中的 Table IR；重复表头并保留原始定位信息 |
+| `calculate` | 对已检索数值计算差额、比例、增速或单位换算 | expression、数值 variables、precision、unit | 公式、变量、结果、精度和单位 | AST 运算白名单，不使用 `eval`，禁止属性访问、导入和任意代码执行 |
+| `compare_evidence` | 对比两家机构、两份报告或多个时期，避免只找到一侧就强行下结论 | entities、dimensions、已检索 evidence | 对称矩阵、缺失项、冲突项和来源编号 | 只整理已有证据；缺失值返回 null，冲突值并列展示，不补造事实 |
+| `recall_memory` | 根据当前用户岗位、偏好和常用指标做个性化回答 | query、top_k、categories | 当前用户画像、相关长期事实和记忆等级 | tenant_id + user_id 命名空间隔离；记忆只用于个性化，不能替代金融证据 |
+| `web_research` | Deep Research 需要补充公开资料，或本地知识库没有足够证据 | query、allowed_domains、max_results | 标题、URL、摘要、来源质量和状态 | 域名白名单、数量限制和质量标签；未配置搜索服务时明确返回 `not_configured` |
+| `generate_report` | 证据已经确认，需要形成可审阅的研究报告草稿 | title、sections、带 evidence_id 的证据、format | Markdown 草稿、使用的证据编号、缺失章节和审批状态 | 只生成 draft；正式 DOCX/PDF 导出仍受 Deep Research 最终审批门禁控制 |
+
+一次典型工具调用链如下：
+
+```text
+用户问题
+  -> 意图识别与查询计划
+  -> IntentPolicy 裁剪候选工具和调用预算
+  -> LLM 选择 search_documents / search_tables / get_document / recall_memory
+  -> ToolExecutor 校验 JSON Schema、执行权限、超时和审计
+  -> 证据型结果统一转换为 Evidence
+  -> Evidence Gate 检查来源、覆盖、冲突和 ACL
+  -> 可选 calculate / compare_evidence / generate_report 后处理（最多一次）
+  -> 最终答案、引用、Hit Rate 与脱敏工具执行轨迹
+```
+
+例如“从 ECB 年报查找重要机构 LCR、NSFR，并计算 LCR 高于 100% 要求多少”会优先开放 `search_tables`、`search_documents`、`get_document` 和 `calculate`。模型先从表格证据取得 157% 与 126%，再计算 `(157-100)/100×100=57%`；最终回答引用原始 PDF 页码和分块，并在 `performance_metrics` 中返回工具名和成功状态。详细实现、权限边界和在线测试结果见第 22 节。
+
+### 1.2 知识库文档浏览页面
+
+左侧导航的 `Knowledge base` 进入统一知识库目录页 `/knowledge-base`。该页面用于回答“知识库里到底有哪些文档”，而不是让用户只能通过问答结果被动发现资料。
+
+页面能力包括：
+
+1. 按标题、文件名或文档 ID 搜索，并按本地、上传附件、Confluence、飞书来源筛选。
+2. 普通用户只收到当前 tenant、user、department 和文档 ACL 共同允许的文档；页面不会先拿全量数据再在浏览器隐藏。
+3. 用户上传文件默认写入本人 ACL，列表中显示“我上传的”，并可单独筛选；管理员调整 ACL 后，最终访问仍以当前权限表为准。
+4. 管理员看到当前租户全部已注册文档，并额外看到可见范围、上传人和 `all/user/department` ACL 条目。
+5. 每篇文档展示来源类型、知识分块数、结构块数和当前用户获得访问权的原因，例如全员可见、指定给我、部门共享或本人上传。
+6. “查看内容”通过 Agent 的 `GET /api/documents/{doc_id}` 获取解析正文；“源文件”通过 `GET /api/documents/{doc_id}/source` 打开原始 PDF/Word/Excel。两条路径都会重新执行 ACL，而不是信任列表页状态。
+7. 未授权文档统一返回 404，既拒绝正文和源文件，也避免通过 403 暴露某个 doc_id 确实存在。
+
+```text
+知识库页面请求
+  -> Web BFF 从当前会话签发短期 JWT
+  -> Agent 读取 tenant_id / user_id / roles
+  -> 管理员：查询当前租户全部 documents
+     普通用户：计算 all + user + department ACL 的 doc_ids
+  -> 加载允许范围内的 Document Store 元数据
+  -> 搜索、来源和“我上传的”过滤
+  -> 分页返回文档摘要
+  -> 用户打开正文或源文件时再次执行同一权限判断
+```
+
+2026-08-31 验收结果：后端 ACL/正文专项测试 5/5 通过，前端 `vue-tsc` 和生产构建通过；真实 API 中管理员可见 7 篇、普通用户可见 3 篇，普通用户访问管理员专属文档正文返回 404；浏览器实测导航、3 篇授权文档、来源标签、分块统计、正文弹窗和源文件入口均正常。
 
 ## 2. 完整架构示意图
 
@@ -65,12 +124,18 @@
 │    └─ tenant + user + department + ACL → 可访问 doc_ids 白名单       │
 │                          │                                           │
 │                          ▼                                           │
-│  SearchTool                                                         │
-│    ├─ BM25：关键词与专有名词匹配                                    │
-│    ├─ Milvus：语义向量匹配                                          │
-│    ├─ Hybrid：关键词与向量结果融合                                  │
-│    ├─ Document Store：正文、结构与来源元数据                         │
-│    └─ 强制 doc_ids_filter：越权分块不得返回                          │
+│  ToolRegistry：八个生产工具                                         │
+│    ├─ search_documents：BM25 / Milvus / RRF / 重排 / Parent-Child   │
+│    ├─ get_document：按授权 doc_id、章节和页码读取原文                │
+│    ├─ search_tables：按指标、年份检索表头、行、单位和页码            │
+│    ├─ calculate：AST 白名单金融计算                                  │
+│    ├─ compare_evidence：证据对称比较、缺失和冲突检查                 │
+│    ├─ recall_memory：当前用户画像与跨会话事实召回                    │
+│    ├─ web_research：受控公开网络搜索                                 │
+│    └─ generate_report：带证据编号的可审批报告草稿                    │
+│                                                                      │
+│  ToolExecutor                                                       │
+│    └─ Schema 校验 → ACL/命名空间 → 超时 → Evidence → 审计           │
 │                          │                                           │
 │                          ▼                                           │
 │  证据去重与覆盖检查 → 引用校验 → LLM 生成 → 回答/来源/Hit Rate       │
@@ -129,37 +194,40 @@ FastAPI Agent
  │ 6. 根据租户、用户、部门和文档 ACL 查询权限表
  │ 7. 生成当前请求可访问的 doc_ids 白名单
  ▼
-Agent 查询理解
+Agent 查询理解与工具路由
  │
  │ 8. 识别知识问答、文档查找、总结等意图
  │ 9. 判断是否需要澄清、查询分解或查询改写
- │ 10. 选择工具、检索模式、Top K 和过滤条件
+│ 10. IntentPolicy 先裁剪候选工具、调用预算和证据策略
+│ 11. LLM 在候选集合中选择工具；后端覆盖检索参数和权限过滤
  ▼
-SearchTool
+ToolRegistry / ToolExecutor
  │
- │ 11. 将 doc_ids_filter 强制注入 BM25、Milvus 或 Hybrid 检索
- │ 12. 召回候选分块，并进行分数归一化、融合和去重
- │ 13. 再次检查每个结果是否属于当前用户白名单
+│ 12. 通用问答调用 search_documents；指定原文调用 get_document
+│ 13. 指标表格调用 search_tables；个性化问题调用 recall_memory
+│ 14. 将 doc_ids_filter 强制注入知识库检索和文档读取
+│ 15. 工具输出统一为 ToolExecutionResult，证据型结果转为 Evidence
  ▼
 证据门
  │
- │ 14. 检查来源、有效性、问题覆盖程度和最低证据数量
- │ 15. 证据不足时进行纠正检索；仍不足则明确告知限制
+│ 16. 检查来源、有效性、问题覆盖程度和最低证据数量
+│ 17. 证据不足时进行纠正检索；仍不足则明确告知限制
+│ 18. 证据通过后关闭检索工具，只允许一次计算、比较或报告后处理
  ▼
 LLM 答案生成
  │
- │ 16. 只接收通过权限与证据门的材料
- │ 17. 生成正文，并把事实关联到 citation/doc_id/chunk_id
+│ 19. 只接收合格 Evidence 和已校验的后处理结果
+│ 20. 生成正文，并把事实关联到 citation/doc_id/chunk_id
  ▼
 Agent 响应整理
  │
- │ 18. 校验引用，计算检索数量、来源分布和 Hit Rate
- │ 19. 返回进度、答案、引用、traceId、retrieval_metrics
+│ 21. 校验引用，计算检索数量、来源分布和 Hit Rate
+│ 22. 返回进度、答案、引用、traceId、retrieval_metrics
  ▼
 Nitro BFF / Web 页面
  │
- │ 20. 保存消息和结构化 UI parts
- │ 21. 实时展示回答、溯源卡片、Hit Rate 和来源分布
+│ 23. 保存消息、工具调用和结构化 UI parts
+│ 24. 实时展示回答、溯源卡片、Hit Rate 和来源分布
  ▼
 用户看到最终回答，并可打开原文、划词追问或继续多轮对话
 ```
@@ -168,13 +236,98 @@ Nitro BFF / Web 页面
 
 ### 3.2 Deep Research
 
-1. 用户主动选择 Deep Research 模式。
-2. BFF 创建 Research Job，Agent 立即返回 `research_id`。
-3. 后台任务生成研究计划，按 DAG 并行执行子任务。
-4. 前端轮询/事件流持续显示 queued、researching、task completed、synthesizing、verifying 等状态。
-5. 每条材料写入 Evidence Store，报告只引用该研究任务的证据。
-6. 用户可取消任务；任务所有权按租户和用户校验，普通用户不能读取他人的任务。
-7. 完成后可导出 Markdown、JSON、DOCX 和 PDF。
+Deep Research 不是一次阻塞式大模型调用，而是“计划—审批—分批执行—证据复核—报告审批—导出”的持久状态机。
+
+```text
+用户主动选择 Deep Research
+  -> 提交研究问题、来源范围、报告格式和审批选项
+  -> BFF 使用当前登录身份创建 Research Job
+  -> Agent 覆盖请求中的 user/tenant，生成 research_id
+  -> Planner 生成目标、报告章节和带依赖关系的任务 DAG
+  -> Validator 检查循环依赖、任务数量、来源和搜索预算
+  -> 保存 Job + Plan v1 + plan_ready 事件
+  -> 状态切换为 awaiting_approval(plan)
+       |-- 修改计划：携带 expected_version，成功后生成新版本
+       |-- 重新规划：保留审批审计并生成新 DAG
+       |-- 拒绝：任务终止，不产生检索费用
+       `-- 批准：记录审批人、角色、部门、意见和批准版本
+  -> 状态切换为 ready，后台 Worker 领取执行权
+  -> Redis SET NX EX 获取 research_id Lease
+       |-- 未取得：说明其他实例正在执行，本实例退出
+       `-- 已取得：周期续租，避免多副本重复搜索和重复计费
+  -> Scheduler 计算依赖已满足的 ready tasks
+  -> 在 max_parallel_tasks 范围内并行执行同一批任务
+       |-- 本地/附件/Confluence/飞书：权限化混合检索
+       `-- Web：WebResearchClient 搜索、抓取、安全扫描和来源评级
+  -> 每个任务写 task_started / task_completed / task_failed 事件
+  -> Evidence Store 保存 canonical URI、摘录、任务、来源和可信等级
+  -> 每批任务后保存 Job、Evidence 快照和 checkpoint
+  -> 检查下一批来源和累计搜索次数
+       |-- 未扩大范围：继续执行
+       `-- 新增来源或超预算：暂停并请求 scope_change 审批
+  -> 全部任务结束后计算关键任务覆盖、来源分布和冲突
+  -> 状态切换为 awaiting_approval(evidence_review)
+       |-- 排除证据：同步从任务和报告上下文移除
+       |-- 局部重跑：选定 task 回到 pending，不重算无关任务
+       |-- 带缺口继续：记录明确决定
+       `-- 接受证据：进入报告合成
+  -> Report Builder 只根据保留的 Evidence 生成 draft vN
+  -> 状态切换为 awaiting_approval(final_report)
+       |-- 章节反馈/修订：更新 report version，再次审批
+       |-- 拒绝：停止发布
+       `-- 批准：approved_report_version = report_version
+  -> 状态 completed
+  -> 允许导出 Markdown / JSON / DOCX / PDF
+```
+
+#### 3.2.1 状态、事件与断点恢复
+
+Research Job 持久化保存计划版本、任务状态、证据 ID、Evidence 快照、预算使用、审批阶段、审批历史、报告版本、已处理幂等键和 checkpoint ID。关键状态包括：
+
+```text
+queued -> planning -> awaiting_approval(plan) -> ready -> researching
+   -> awaiting_approval(scope_change) -> researching
+   -> coverage_check -> awaiting_approval(evidence_review)
+   -> synthesizing -> awaiting_approval(final_report) -> completed
+
+任意执行阶段还可以进入 paused / failed / cancelled。
+```
+
+事件先写入持久化 `research_events`，再由 `/events?cursor=N` 或 SSE 推送。浏览器断线后携带最后 cursor 重连，从数据库补发遗漏事件，而不是依赖原连接仍然存活。Agent 重启时扫描 `ready/researching` Job，结合 checkpoint 恢复未完成任务；已成功任务及证据不会无条件重跑。审批请求使用 `expected_version` 防止并发覆盖，`idempotency_key` 防止重复点击造成两次状态迁移。
+
+#### 3.2.2 人工审批与权限边界
+
+- 计划未批准时，检索调用数必须为零。
+- 来源或预算超出已批准范围时，在工具执行前暂停，而不是执行后补审批。
+- 审批权限由租户策略、部门、审批阶段和指定审批人共同决定；可要求最终报告由非创建人审批。
+- 等待审批不占用 LLM 或 Worker 并发槽；后台扫描器处理超时等待或取消策略。
+- 普通用户只能读取本人同租户任务；越权访问返回 404，避免泄露任务存在性。
+- 正式导出同时要求 Job 已完成，且最终批准版本与当前报告版本一致。
+
+#### 3.2.3 工具体系与 Research Worker 的关系
+
+八工具用于普通 Agent 的 Function Calling；Deep Research 采用专用 Scheduler/Worker 调用相同底层检索、网络安全和 Evidence 服务。这样可以复用能力，但不会让模型绕过 DAG、预算、审批和 checkpoint。`web_research` 未配置时，互联网来源明确标记为未启用，本地知识库研究仍可独立运行。
+
+### 3.2.4 普通 Agent 的工具选择与受控 Agent Loop
+
+```text
+QueryPlan
+  -> IntentPolicy 按意图生成候选工具和预算
+       |-- knowledge_qa：search / get / tables / calculate / memory
+       |-- document_search：search / get
+       |-- summarization：search / get / tables / report
+       `-- comparison：search / get / tables / calculate / compare
+  -> LLM Function Calling
+  -> ToolExecutor 校验名称、JSON Schema、超时和结构化输出
+  -> 身份敏感工具读取服务端 AccessContext
+  -> Evidence Gate
+       |-- 不足：有限纠正检索
+       `-- 通过：关闭所有检索工具
+  -> 至多一次 calculate / compare_evidence / generate_report
+  -> 强制最终答案与引用检查
+```
+
+这里的模型负责语义选择，代码负责工具白名单、调用上限、权限、数据边界和停止条件。即使模型生成其他用户的 `doc_id`，`get_document` 和 `search_tables` 仍会按当前 JWT 身份重新授权。
 
 ### 3.3 附件与知识库联合检索
 
@@ -187,11 +340,45 @@ Nitro BFF / Web 页面
 
 ### 3.4 Confluence 增量同步
 
-1. 定时任务分页读取空间页面及版本号。
-2. 状态文件保存每个页面版本、关联文档 ID、同步时间和最近 100 次运行记录。
-3. 只处理新增或版本变化页面，调用既有 Stream 直连解析管道。
-4. Confluence 已删除页面会触发 Document Store 删除、Milvus 按 `doc_id` 删除以及 BM25 重建。
-5. 空间级锁防止同一空间并发同步；失败写入审计状态，下次运行可重试。
+Confluence 同步解决的是在线页面“新增、修改、删除和权限变化”持续进入企业知识库，而不是一次性下载页面。
+
+```text
+PowerShell 单次或定时任务
+  -> 读取本地 .confluence.env（凭据不进入 Git）
+  -> 使用邮箱 + Atlassian API Token 建立 Session
+  -> 创建 SPACE_KEY.lock
+       |-- 锁已存在：拒绝同一空间重复同步
+       `-- 创建成功：开始本轮运行
+  -> REST API 按 50 条分页枚举 Space 页面
+  -> 读取 page_id、version、更新时间和历史信息
+  -> 加载 SPACE_KEY.json 上次同步状态
+  -> 计算增量集合
+       |-- page_id 不在旧状态：新增
+       |-- version 与旧状态不同：修改
+       |-- version 相同：跳过正文下载和向量化
+       `-- 旧状态存在但本轮不存在：删除
+  -> 对新增/修改页面读取 body.view、version、history
+  -> 解析 HTML 标题、段落、列表、宏、表格和附件
+  -> 生成稳定 Document IR、source_url 和 page_id 元数据
+  -> 根据标题/结构进行语义切分和 Parent-Child 构建
+  -> BGE 批量生成 Embedding
+  -> 按稳定 doc_id/chunk_id 写入 Milvus chunks
+  -> 保存 Document Store JSON
+  -> 读取页面 read restrictions（可选权限同步）
+       |-- 无限制：映射为 all
+       |-- 用户/用户组可映射：写入项目 user/department ACL
+       `-- 受限主体无法映射：fail closed，不扩大可见范围
+  -> 对删除页面取得历史关联 doc_ids
+  -> 删除 Milvus chunks + Document JSON + 文档 ACL
+  -> 基于当前 Document Store 重建 BM25
+  -> 原子写入 SPACE_KEY.json
+       |-- pages：版本、doc_ids、synced_at
+       |-- last_run：本轮结果
+       `-- runs：最近 100 次成功/失败审计
+  -> finally 删除空间锁
+```
+
+API 遇到 429 时按 1、2、4、8、16 秒指数退避，最多五次；其他 HTTP 错误或解析/入库失败会写入 `failed` 运行记录并抛出异常。定时模式不会把失败伪装成成功，下一周期根据最后成功状态重新计算增量。回答阶段引用保留 Confluence 原页面 URL，Hit Rate 归入 Confluence；是否能够命中仍取决于当前登录用户的本地 ACL 白名单。
 
 运行一次：
 
@@ -207,7 +394,45 @@ Nitro BFF / Web 页面
 
 ### 3.5 飞书知识库增量同步
 
-飞书连接器使用企业自建应用身份递归读取 Wiki 空间和新版文档块，按 `revision_id` 增量更新；删除节点同步清理 Document Store、Milvus 和 ACL，运行状态保留最近 100 次审计。完整配置和验收方法统一记录在本总文档的“3.6.5 飞书知识库接入”和“14.3 飞书”中。
+飞书连接器使用企业自建应用身份同步 Wiki 节点和新版文档块。它与 Confluence 共用 Document IR 和下游索引，但鉴权、树遍历和增量键不同。
+
+```text
+PowerShell 单次或定时任务
+  -> 读取本地 .feishu.env
+  -> 使用 app_id + app_secret 换取 tenant_access_token
+  -> Token 保存在进程内并按 expires_in 提前 60 秒刷新
+  -> 创建 SPACE_ID.lock，阻止同一知识空间并发同步
+  -> 从 Wiki 根节点开始广度优先遍历
+       -> 每页最多 50 个节点
+       -> has_child 节点继续加入队列
+       -> node_token 去重，避免异常树结构重复访问
+  -> 按 obj_type 分类
+       |-- docx：进入文档同步
+       `-- sheet/bitable/file 等：记录 unsupported_nodes，不静默丢失
+  -> 对每个 docx 读取 document meta
+  -> 比较 revision_id 与 SPACE_ID.json 的历史版本
+       |-- 未出现或 revision 变化：下载并重建
+       `-- revision 相同：复用历史 doc_id，跳过处理
+  -> 分页读取全部新版文档 blocks（每页最多 500）
+  -> 把标题、段落、列表、代码和表格块转换为 Markdown + ContentBlock
+  -> 使用 obj_token 生成稳定 doc_id 和企业飞书 source_url
+  -> 语义切分、Embedding、Document Store、Milvus 入库
+  -> 权限处理
+       |-- permission_sync=false：使用 all/users/departments 静态配置
+       `-- permission_sync=true：分页读取文档成员并通过映射表生成 ACL
+  -> 计算历史节点与当前节点差集
+  -> 删除失效节点对应的 Milvus chunks、Document JSON 和 ACL
+  -> 全部变化处理完成后重建 BM25
+  -> 原子写入 SPACE_ID.json
+       |-- nodes：obj_token、doc_id、revision、title、synced_at
+       |-- last_run：节点总数、docx 数、变化、删除和新增 chunks
+       `-- runs：最近 100 次运行审计
+  -> finally 删除空间锁
+```
+
+飞书 API 的 GET 请求遇到 429 时最多指数退避五次；平台业务 `code != 0`、鉴权失败和入库异常都会形成失败审计。只申请 API Scope 并不足以读取知识库，应用还必须被加入目标空间或文档权限成员。在线回答时，飞书文档与本地、附件和 Confluence 共用 BM25/Milvus 检索与 ACL 过滤，引用跳回企业飞书页面，Hit Rate 归入飞书来源。
+
+当前边界是：连接器已实现 `docx` 文档块，其他 Wiki 对象会进入 `unsupported_nodes`；如需支持电子表格或多维表格，应新增对应平台解析器，不能把它们错误当作普通文本。
 
 ### 3.6 知识库数据源接入与管理
 
@@ -425,9 +650,19 @@ Deep Research 提供 provider-neutral 的 `WEB_SEARCH_ENDPOINT`，但当前生�
 
 技术：Vue 3、TypeScript、Vite、Nitro、Drizzle、SQLite。
 
+#### 交互与视觉设计
+
+前端采用低干扰的“香槟金证据工作台”结构：首页打开即进入问答，不经过功能门户或数据看板；固定侧栏只保留新建问答、历史会话、话题、知识库、收藏和研究审批等高频入口，主体区域把注意力集中在输入、回答、证据与审批动作上。整体使用暖纸色、墨色和古金强调色，浅色模式采用深古金保证文字与按钮对比度，深色模式采用亮香槟金。回答气泡、主输入区和侧栏使用克制的 Web 磨砂玻璃近似效果，通过半透明叠层、背景模糊、内高光和柔和环境阴影表达 iOS 式空间层级；不支持模糊或启用降低透明度时自动回退为实色。玻璃只服务于回答、输入和导航层级，不扩散成彩色卡片墙。输入聚焦、模式切换、示例问题进入和按钮按压使用 100–480ms 的轻量动效，并统一遵守 `prefers-reduced-motion`。
+
+输入区将两个会改变执行链路的决策显式放在发送按钮旁：用户可直接切换“普通问答 / Deep Research”，也可选择“混合检索 / 向量检索 / 关键词检索”。Deep Research 不再藏在附件菜单内；进入会话后仍保留当前选择，并随每次消息传给服务端。混合检索用于默认的语义与术语兼顾场景，向量检索适合概念性表达，关键词检索适合指标名、法规编号和精确术语。移动端将这些控件换行排列，保持可触达且不挤压文本输入。
+
+知识库页面延续同一信息层级：普通用户只看到本人上传或 ACL 授权的文档，管理员可查看全部文档；页面提供来源与可见范围筛选、知识分块/结构块统计、正文查看和源文件入口。研究审批页把计划、范围预算、证据和最终报告审批统一为任务状态与明确动作，避免用颜色代替状态文字。
+
+导航栏提供全局显示设置，用户可选择紧凑（15px）、标准（16px）或大字（18px）。设置立即作用于根字号，使所有 `rem` 尺寸的正文、标题与控件同步缩放，并通过浏览器本地存储跨刷新保留，不进入用户业务数据或服务端权限域。
+
 主要职责：
 
-- Chat/Deep Research 模式开关、会话创建和消息展示。
+- 首页即问答；Chat/Deep Research 与 Hybrid/Vector/BM25 均由用户显式选择。
 - 流式 UI 消息协议、研究进度、引用标记和来源面板。
 - 附件上传及可见范围选择。
 - `/admin` 用户、部门、文档权限管理。
@@ -437,6 +672,9 @@ Deep Research 提供 provider-neutral 的 `WEB_SEARCH_ENDPOINT`，但当前生�
 关键模块：
 
 - `web/src/pages/chat/[id].vue`：主问答页、模式选择和附件上传。
+- `web/src/components/chat/AnswerModeSwitch.vue`：普通问答与 Deep Research 的显式模式开关。
+- `web/src/components/chat/RetrievalModeSelect.vue`：混合、向量和关键词检索模式选择。
+- `web/src/components/DisplaySettings.vue`：全局字体大小选择和本地持久化。
 - `web/src/pages/admin/index.vue`：权限管理后台。
 - `web/server/routes/api/chats/[id].post.ts`：问答 BFF、异步研究状态、引用和消息持久化。
 - `web/server/routes/api/documents/upload.post.ts`：附件上传代理。
@@ -1039,6 +1277,8 @@ Evidence 快照现在随 Research Job 一起写入持久化存储。即使 Agent
 | `api/chat_routes.py` | 同步问答、SSE 进度、历史、记忆清理和工具目录。 |
 | `api/document_routes.py` | 文件大小/类型/可见范围校验；阻止普通用户给他人或其他部门授权。 |
 | `service/document_ingestion.py` | 解析、结构化切片、Embedding、Document Store、Milvus、BM25 和 ACL 的统一附件入库链路。 |
+| `toolset/tool_layer/business_tools.py` | 七个领域工具：授权文档读取、表格检索、安全计算、证据比较、用户记忆召回、公开网络研究和可审批报告草稿。 |
+| `toolset/tool_layer/registry.py` | 统一注册八个生产工具并生成 OpenAI Function Calling Schema；Agent 只读取注册表，不维护第二份映射。 |
 
 ### 12.4 Deep Research 模块
 
@@ -1295,13 +1535,16 @@ OCR_FALLBACK=tesseract
 2. BFF 验证会话所有权，读取 Topic Soul、权重策略、主题文档池和连续无新文档计数。
 3. Agent 创建 trace_id，执行意图识别、追问判断和澄清门。
 4. Query Preparation 生成原始问题、子目标、检索模式和 top_k。
-5. Runner 进入有迭代上限的 Agent 循环，由模型决定是否调用工具。
-6. SearchTool 只返回当前身份允许的 BM25/Vector/Hybrid 候选。
-7. Evidence Gate 检查分数、来源、去重和问题覆盖；证据不足时纠错检索或拒答。
-8. 根据问题复杂度选择 fast/complex 答案路径，只把合格证据交给 LLM。
-9. Completeness 和 Citation Checker 检查关键内容及 `[N]` 与 Evidence 的对应关系。
-10. BFF 将 `[N]` 转成可交互引用组件，写入来源工具结果、保存消息并更新主题证据池。
-11. 前端展示答案、引用、来源和操作按钮。
+5. IntentPolicy 根据意图生成候选工具、最大调用次数、检索策略、证据策略和回答样式。
+6. Runner 进入有迭代上限的 Agent 循环，模型只能从候选集合选择八工具中的适用项。
+7. `search_documents/get_document/search_tables` 只返回当前身份允许的知识；`recall_memory` 只读取当前 tenant/user 命名空间。
+8. ToolExecutor 验证 JSON Schema、超时和返回结构，并把文档、表格和网络结果统一转换为 Evidence。
+9. Evidence Gate 检查分数、来源、去重和问题覆盖；证据不足时纠错检索或拒答。
+10. 证据通过后隐藏检索工具，只允许一次安全计算、证据比较或报告草稿后处理，然后强制生成答案。
+11. 根据问题复杂度选择 fast/complex 答案路径，只把合格证据和校验后的工具结果交给 LLM。
+12. Completeness 和 Citation Checker 检查关键内容及 `[N]` 与 Evidence 的对应关系。
+13. BFF 将 `[N]` 转成可交互引用组件，保存消息、工具轨迹并更新主题证据池。
+14. 前端展示答案、引用、来源、Hit Rate 和操作按钮。
 
 LLM 的连接错误、429 和 5xx 会指数退避；工具和检索错误映射为标准状态，不把异常文本冒充答案。
 
@@ -1322,10 +1565,10 @@ LLM 的连接错误、429 和 5xx 会指数退避；工具和检索错误映射�
 2. Planner 拆分子任务，记录依赖、来源、搜索预算和验收条件；Validator 检查 DAG。
 3. 无审批任务进入 READY，并由后台 asyncio Task 启动；创建接口立即返回 research_id。
 4. Scheduler 只调度依赖已满足的任务，并控制最大并行度。
-5. 本地任务调用权限化 SearchTool，互联网任务调用 WebResearch；结果统一写 Evidence Store。
+5. 本地 Worker 调用权限化混合检索，互联网 Worker 调用 WebResearchClient；它们与八工具复用同一检索、网络安全和 Evidence 契约，但由 Research 状态机直接调度，不由 LLM 任意选工具。
 6. 每个阶段产生 plan/job/task 事件，BFF 持续向前端发送 Research 状态。
-7. 任务完成后合成报告并进行证据充分性验证；关键任务无证据时失败。
-8. 用户可取消，任务写入 CANCELLED；普通用户只能访问本人同租户任务。
+7. 任务完成后先进行证据审查，再由 Report Builder 形成可追溯草稿；最终批准前不能正式导出。
+8. 关键任务无证据时失败或等待用户决定带缺口继续；用户可取消，普通用户只能访问本人同租户任务。
 
 ### 16.6 报告生成与导出
 
@@ -1631,7 +1874,7 @@ full 分阶段结果显示，内存读取 P95 约 35 ms、网络/传输开销 P9
 2. **确定性比较查询准备**：对于“对比 A 和 B 中的某指标”这类结构清楚且无历史指代的问题，本地拆成两个独立子查询，跳过远端 Query Preparation；有会话历史或边界不清时仍保留模型回退。
 3. **LLM 并发保护**：进程级有界信号量限制同时访问外部模型的请求数，`LLM_QUEUE_TIMEOUT` 防止排队无限增长。并发上限默认 8，可按模型配额和机器能力调整。
 4. **相同在途请求合并**：对 endpoint 与规范化请求体完全相同、且同一时刻仍在执行的模型请求只保留一个 leader；其他请求等待并复制结果。该机制不持久缓存答案，不跨时间复用，也不改变 JWT、ACL、检索证据或用户命名空间，因此不会把某个用户的历史答案泄露给其他用户。
-5. **快速答案模型路由**：比较题和有明确知识库契约的 Agent 组件题使用 `qwen3.7-flash-2026-07-15`；复杂模型与快速模型之间最多进行一次双向异常回退。查询准备、快速答案和复杂答案完整性检查均锁定到同一版本化 Flash 模型，避免模型别名滚动更新造成不可复现结果。
+5. **快速答案模型路由**：比较题和有明确知识库契约的 Agent 组件题使用 `deepseek-v4.1-flash`；复杂模型与快速模型之间最多进行一次双向异常回退。查询准备、快速答案和复杂答案完整性检查统一使用同一模型，减少不同阶段模型行为不一致。
 6. **契约完整性门禁**：ToolExecutor 问答会基于已接受证据确定性检查是否覆盖“将检索行转换为 Evidence”；缺项时只用现有证据修订一次。评测集同时把“错误码”和“错误代码”视为等价表达，不降低事实覆盖阈值。
 7. **SSE 性能字段**：流式 `done` 事件返回 `performance_metrics` 和 `retrieval_metrics`，响应禁用代理缓冲。独立脚本记录首个 SSE 事件、首个进度事件、首个答案分块和总耗时。
 
@@ -1814,3 +2057,826 @@ MEMORY_RECALL_TOP_K=5
 - Agent 自动化测试 323/323 通过；工具层测试 19/19 通过。
 
 该结果验证了 PDF 导入、语义切分、金融缩写扩展、来源限定、混合召回、重排保护、Parent-Child 上下文、权限过滤、答案生成、命中率和引用溯源的完整在线链路。
+
+## 22. Agent 八工具体系
+
+普通 Agent 的生产 ToolRegistry 已从单一检索工具扩展为八个领域工具：
+
+| 工具 | 作用 | 关键边界 |
+| --- | --- | --- |
+| `search_documents` | BM25、Milvus、RRF、重排和 Parent-Child 混合检索 | 服务端注入 ACL 文档范围 |
+| `get_document` | 按 doc_id、章节或页码读取原文 | 每次读取重新校验用户和租户权限；限制最大字符数 |
+| `search_tables` | 按指标、年份检索表格并保留表头、行、单位和页码 | 只读取已授权文档；最多返回 20 张表 |
+| `calculate` | 执行金融公式和单位计算 | 使用 AST 白名单，不使用 `eval`，禁止属性访问和任意代码 |
+| `compare_evidence` | 将已检索证据整理为对称比较矩阵 | 缺失项和冲突显式返回，不补造数值 |
+| `recall_memory` | 召回当前用户画像和跨会话事实 | tenant/user 命名空间隔离；只用于个性化，不作为金融事实证据 |
+| `web_research` | 调用配置的公开搜索服务 | 域名过滤、结果上限；未配置时返回 `not_configured` |
+| `generate_report` | 根据证据生成 Markdown 报告草稿 | 只生成 draft；正式导出仍需 Research 最终审批 |
+
+工具选择采用两级控制：IntentPolicy 先按知识问答、文档搜索、总结和比较裁剪候选工具，LLM 再通过 Function Calling 决定是否调用。Runner 覆盖检索 query、top_k、mode 和 filters，模型不能伪造权限范围。检索证据通过门禁后不再开放检索工具，只允许至多一次 `calculate`、`compare_evidence` 或 `generate_report` 后处理，随后强制进入最终答案，防止工具循环。
+
+统一 `ToolExecutionResult` 返回 success、data、Evidence、error_code、error_message 和 elapsed_ms。`get_document`、`search_tables`、`web_research` 的结果会归一化为 Evidence，继续接受证据门禁、引用和完整性检查。专项测试覆盖八工具注册、安全计算拒绝代码执行、比较缺失/冲突、报告审批标记、未配置联网搜索、文档 ACL 允许/拒绝和记忆用户隔离。
+
+### 22.1 八工具真实在线验收
+
+八工具不只进行 Mock 单测，还提供生产容器和真实模型双层验收。PowerShell 一键入口会先启动 Milvus、etcd、MinIO，再启动 Agent，避免 `hybrid` 在向量服务未启动时静默退化为 BM25；随后分别执行容器内八工具逐项调用和真实 `/api/chat` Agent Loop 问答。
+
+```powershell
+cd D:\bank_agent
+.\deploy\online_tools_test.ps1 -NoBuild
+```
+
+验收范围包括：
+
+1. `/health`、`/ready` 与 JWT 认证后的 `/api/tools`，校验八个工具及其 JSON Schema 完整可用。
+2. 生产运行时逐项执行 `search_documents`、`get_document`、`search_tables`、`calculate`、`compare_evidence`、`recall_memory`、`web_research` 和 `generate_report`。
+3. 使用当前知识库、真实 ACL、BM25、Milvus、BGE Embedding、重排器和记忆命名空间，不以固定 Mock 数据替代生产依赖。
+4. 真实模型执行 NSFR 原理问答、ECB 表格指标与计算、BIS/ECB 跨文档对比，检查答案长度、引用、Hit Rate、工具名、执行成功状态和端到端耗时。
+5. 未配置网络搜索时，`web_research` 必须明确返回 `not_configured`；这属于受控降级，不伪造联网结果。配置后则校验域名白名单与来源质量。
+6. 问答响应的 `performance_metrics.tools_used` 和 `tool_execution` 只暴露脱敏执行轨迹，不返回工具参数、文档正文或用户记忆。
+
+2026-08-31 实际结果：容器内八工具 8/8 通过；完整真实在线 API 与 Agent Loop 5/5 通过；最终一轮日志中 `search_documents`、`search_tables`、`compare_evidence` 均成功，Milvus 恢复后未出现新的 `VECTOR_SEARCH_FALLBACK`。严格答案质量断言随后发现“宽泛关键词误命中无关表格”的 Bad Case，修复为显式 metrics/years 硬约束并增加表格为空时的正文检索回退；专项复测 3/3 通过，回答正确返回 LCR 157%、NSFR 126%、高于 100% 要求 57 个百分点，引用 1 条，Hit Rate 100%。测试还发现并修复了管理员 `*` 权限未能满足工具精确权限集合的缺陷，并增加通配权限回归测试。报告位于 `deploy/test-reports/online-tools-*.{json,html}` 和 `data-persistence/data/test-reports/online-tools-*.{json,html}`。
+
+## 23. 后续生产化与 Deep Research 体验升级计划
+
+### 23.1 当前问题与升级目标
+
+当前 Deep Research 已实现按 `research_id` 隔离的 ResearchJob、任务 DAG、审批记录、Evidence ID、checkpoint 和事件持久化。计划审批、范围/预算审批、证据审查和最终报告审批只暂停对应研究任务，不会暂停普通问答或其他研究任务；等待审批期间也不应占用 LLM 并发槽。
+
+但当前生产 Compose 仍只有一个 Agent 容器，研究任务由 API 进程通过 `asyncio.create_task` 启动，状态中心默认使用挂载到本地磁盘的 SQLite。该方式适合本地演示和单实例运行，但尚未形成真正独立的 Dispatcher、多 Worker、跨实例恢复和弹性扩缩容架构。前端方面，Deep Research 审批卡把多个审批阶段集中在一张长卡中，同时使用绿色、黄色、红色和多种深色背景，造成视觉层级过多、状态颜色滥用、长任务难以浏览等问题。
+
+本轮后续升级目标分为两条主线：
+
+1. 将 Deep Research 从“单 API 进程内异步任务”升级为“API + Dispatcher + Redis Queue + 多 Worker + PostgreSQL 状态中心”。
+2. 将 Deep Research 前端统一为低饱和、中性色为主、单一强调色的工作台，减少颜色数量和单页信息密度。
+
+### 23.2 目标生产架构
+
+```text
+用户 / 审批人
+    |
+Vue Deep Research 工作台
+    |
+FastAPI API
+    |-- 创建、查询、取消 ResearchJob
+    |-- 提交审批决定
+    |-- SSE / 事件查询
+    |-- JWT、租户和 ACL 校验
+    |
+PostgreSQL 状态中心
+    |-- research_jobs
+    |-- research_tasks
+    |-- research_checkpoints
+    |-- research_events
+    |-- research_approvals
+    |-- research_outbox
+    |
+Dispatcher
+    |-- 扫描可执行 Job / Outbox
+    |-- 租户公平调度
+    |-- 优先级、预算和并发控制
+    `-- 投递 research_id
+             |
+        Redis Queue
+             |
+      +------+------+------+
+      |             |      |
+ Research Worker 1  2      N
+      |             |      |
+      +------ Redis Lease -+
+             |
+    检索工具 / Web / 报告生成
+```
+
+API 只负责请求校验和状态变更，不直接承担长时间研究执行。Dispatcher 只负责挑选可执行任务并投递，不参与模型调用。Worker 从 PostgreSQL 读取任务当前版本和 checkpoint，取得 Redis 执行租约后运行一个有界步骤或一批 DAG 子任务，完成后原子保存状态并释放资源。
+
+### 23.3 状态模型与任务隔离
+
+每个 ResearchJob 必须拥有独立命名空间：
+
+```text
+tenant_id + research_id
+    -> plan_version
+    -> run_generation
+    -> execution_phase
+    -> task states
+    -> evidence references
+    -> budget usage
+    -> approval request/version
+    -> report version
+    -> checkpoint version
+```
+
+状态表不保存完整网页正文或超大报告内容，只保存 Evidence、对象存储文件和报告正文的引用。每个可变记录都包含 `version`、`updated_at` 和最后执行 Worker ID，通过乐观锁避免两个 Worker 覆盖同一个 Job。所有审批决定包含 `approval_request_id + idempotency_key`，所有工具副作用包含 `research_id + task_id + attempt + operation_key`，确保重复请求或消息重投不会产生重复证据和重复报告。
+
+审批暂停时的正确行为为：
+
+1. Worker 完成当前最小原子步骤。
+2. 保存任务结果、Evidence 引用、预算和 checkpoint。
+3. 将 Job 状态原子更新为 `awaiting_approval`。
+4. 写入审批事件和 Outbox 记录。
+5. 释放 Redis lease、Worker 和 LLM 槽。
+6. 其他 Job 继续被调度和执行。
+7. 审批通过后，将同一个 `research_id` 重新投递。
+8. 任意空闲 Worker 从 checkpoint 继续，不依赖原 Worker 内存。
+
+### 23.4 Dispatcher 设计
+
+Dispatcher 的输入不是完整任务对象，而是 PostgreSQL 中处于可调度状态的 Job。推荐使用 Transactional Outbox，确保“数据库状态已变为 READY”和“任务已进入 Redis”不会出现只成功一半的情况。
+
+调度策略按以下顺序执行：
+
+1. 过滤状态为 `ready` 且 `next_run_at <= now()` 的 Job。
+2. 排除正在持有有效 lease 的 Job。
+3. 按租户并发上限和配额过滤。
+4. 先按优先级，再按等待时间排序。
+5. 使用租户轮询或加权公平队列，防止大租户占满全部 Worker。
+6. 将 `research_id + run_generation + expected_version` 写入 Redis Queue。
+7. 成功投递后原子标记 Outbox 已发送。
+
+建议队列至少划分为 `research:interactive`、`research:batch` 和 `research:retry`。用户正在页面等待的任务进入 interactive；批量回测、定时同步后的研究进入 batch；可重试的外部失败进入 retry。不同队列设置独立并发权重，避免离线任务拖慢在线体验。
+
+### 23.5 Worker 生命周期与故障恢复
+
+Worker 每次只领取一个 Job 或一个有界执行步骤，并执行以下流程：
+
+```text
+BLPOP / Stream Claim
+  -> 校验消息版本
+  -> 获取 research_id lease
+  -> 从 PostgreSQL 读取最新状态
+  -> 判断是否仍可执行
+  -> 恢复 checkpoint
+  -> 执行一批 DAG 任务
+  -> 保存任务/Evidence/预算/事件
+  -> 更新下一状态
+  -> ACK 消息并释放 lease
+```
+
+Worker 必须定期续租。Worker 崩溃后，lease 到期，Dispatcher 或回收器将未完成 Job 重新投递；恢复时将遗留的 `running` 子任务重置为 `pending`，但已经成功并有幂等证据的任务不重跑。外部 API 超时采用指数退避和最大尝试次数，业务错误进入失败状态，基础设施错误进入延迟重试队列。达到重试上限后进入 dead-letter 队列，并向管理员展示可诊断原因。
+
+### 23.6 PostgreSQL 替换范围
+
+第一步只替换 Deep Research 的 Job、Task、Checkpoint、Event 和 Approval 存储，保持现有检索、权限和问答链路不变。第二步再迁移长期记忆和权限数据，避免多 Agent 实例仍共享 SQLite 文件。
+
+PostgreSQL 至少补充：
+
+- `research_jobs`：当前状态、执行阶段、版本、租户、创建人、优先级和预算。
+- `research_tasks`：DAG 依赖、状态、尝试次数、执行 Worker 和错误摘要。
+- `research_checkpoints`：Job 版本、阶段和轻量状态快照。
+- `research_events`：只追加事件，支持时间线、SSE 断线续传和审计。
+- `research_approvals`：审批阶段、请求版本、决定、审批人和幂等键。
+- `research_outbox`：待投递事件，保证数据库与队列最终一致。
+
+现有 `PostgresResearchStore` 需要补全 `list_jobs`、`list_recoverable`、checkpoint、事件游标、审批原子更新和真正的版本冲突报错；不能仅仅把已有类实例化后就宣称完成多 Worker。
+
+### 23.7 Redis Queue 与事件流选择
+
+短期可以继续使用 Redis List 完成任务队列，配合 lease 和 retry sorted set。若需要消费者组、消息确认、pending entries 和断线恢复，推荐升级为 Redis Streams：
+
+- `XADD research:commands` 投递任务。
+- Worker 使用 consumer group 读取。
+- 成功持久化状态后 `XACK`。
+- 定时扫描 pending entries，使用 `XAUTOCLAIM` 回收超时消息。
+- SSE 仍以 PostgreSQL `research_events.id` 作为权威游标，Redis 只承担实时通知。
+
+这样即使 Redis 实时通知丢失，前端重连仍能根据 `Last-Event-ID` 从 PostgreSQL 补齐事件，不把 Pub/Sub 当作唯一事实来源。
+
+### 23.8 Deep Research 前端视觉改版原则
+
+视觉目标是“专业、安静、可信”，而不是通过大量颜色表现每一个状态。全页面只保留一套中性色和一个品牌强调色：
+
+| 角色 | 推荐颜色 | 用途 |
+| --- | --- | --- |
+| 页面背景 | `zinc/slate 950` 或浅色模式 `#F7F8FA` | 全局底色 |
+| 卡片背景 | 与页面仅一档明度差 | 内容分组 |
+| 主文字 | 高对比中性色 | 标题与正文 |
+| 次文字/边框 | 低对比 zinc/slate | 元数据、分隔线 |
+| 唯一强调色 | 低饱和蓝或青色 | 当前阶段、主操作、选中态 |
+| 警告/错误 | amber/red | 只在真正异常或不可逆操作时使用 |
+
+不再给整张审批卡使用绿色背景，也不再让计划、范围、证据和报告分别使用不同主题色。成功状态只在小图标或状态文字中使用绿色；普通“等待审批”使用中性灰或品牌金；红色仅用于失败、冲突和最终拒绝；黄色仅用于超时或预算扩大等真实风险。
+
+### 23.9 页面信息架构改版
+
+将目前单张超长 `ResearchApprovalCard` 拆为一个研究工作台：
+
+```text
+顶部：标题 / 状态 / 创建人 / 最后更新时间 / 更多操作
+
+阶段导航：
+计划  ->  执行  ->  证据  ->  报告
+
+主内容区：当前阶段的核心内容
+右侧摘要：预算、来源、进度、审批人、截止时间
+底部固定操作栏：主操作 / 次操作 / 危险操作
+```
+
+各阶段只展示当前最需要用户决策的信息：
+
+- 计划阶段：研究目标、子任务、来源和预算；高级字段默认折叠。
+- 执行阶段：任务进度、当前步骤、已用预算和可取消操作，不展示所有内部事件。
+- 证据阶段：按子任务分组展示证据，默认显示标题、来源和两行摘要，展开后查看全文；冲突单独聚合。
+- 报告阶段：左侧报告预览，右侧章节目录与意见；重新检索放入二级操作。
+- 时间线：移入可折叠抽屉，不长期占用主内容区。
+
+审批待办页改为列表加详情的双栏布局。列表项只保留问题、审批阶段、创建人和截止时间；选中项使用强调色左边框，不使用整块彩色背景。空状态使用图标、说明和刷新按钮，避免单独的大边框卡片。
+
+### 23.10 组件拆分计划
+
+将 `ResearchApprovalCard.vue` 拆分为：
+
+- `ResearchWorkspace.vue`：页面容器和阶段切换。
+- `ResearchHeader.vue`：标题、状态和元信息。
+- `ResearchStageStepper.vue`：四阶段导航。
+- `ResearchPlanPanel.vue`：目标、子任务、来源和预算。
+- `ResearchExecutionPanel.vue`：任务进度和后台执行状态。
+- `ResearchEvidencePanel.vue`：证据覆盖、冲突和排除。
+- `ResearchReportPanel.vue`：报告预览、章节反馈和批准。
+- `ResearchSummaryAside.vue`：预算、来源、审批与时间信息。
+- `ResearchActionBar.vue`：固定底部操作区。
+- `ResearchTimelineDrawer.vue`：审批与执行事件。
+
+所有组件共享统一的状态映射和按钮策略，禁止各组件自行决定颜色。危险操作增加确认弹窗；主按钮每个阶段最多一个，其他操作降为 `soft`、`outline` 或菜单项。
+
+### 23.11 前端交互细节
+
+1. 保存计划与批准计划分开，未保存修改时提示用户。
+2. 审批操作继续携带 idempotency key，重复点击不会重复启动任务。
+3. 页面刷新后从服务端恢复当前阶段，不依赖前端局部状态。
+4. SSE 断线时自动重连并从最后事件继续；轮询作为降级方案。
+5. 执行期间显示“当前任务 + 已完成数量 + 已用预算”，不展示未经整理的内部日志。
+6. 证据列表支持按子任务、来源和冲突状态筛选。
+7. 拒绝、取消、接受缺口等高影响操作必须说明后果。
+8. 移动端改为阶段纵向导航，右侧摘要折叠到底部抽屉。
+9. 支持浅色与深色主题，但两种主题保持相同语义颜色数量。
+10. 所有状态不仅依赖颜色，还同时提供文字、图标和可访问性标签。
+
+### 23.12 分阶段实施顺序
+
+#### 阶段 A：前端视觉收敛与组件拆分
+
+- 建立 Deep Research 颜色、间距、圆角、边框和状态 Token。
+- 去除整卡 emerald/amber/red 背景，改为中性卡片和单一强调色。
+- 引入阶段导航、右侧摘要和固定操作栏。
+- 拆分计划、证据、报告和时间线组件。
+- 保持接口不变，降低改版风险。
+
+验收：桌面和移动端主要状态无溢出；同屏语义色不超过三类；每个阶段只有一个主操作；刷新后状态一致；前端 typecheck/build 通过。
+
+2026-09-06 阶段 A 已完成。审批待办页已改为左侧任务列表与右侧审批详情的双栏工作台；审批详情增加计划、执行、证据、报告四阶段导航和预算/来源/截止时间摘要。原单体审批卡已拆分出 `ResearchStageStepper`、`ResearchSummaryAside`、`ResearchPlanPanel`、`ResearchEvidencePanel`、`ResearchReportPanel` 和 `ResearchTimeline`，各阶段共享中性色与单一主色，审批操作使用固定底部操作栏，时间线默认折叠。审批接口异常新增可恢复错误状态，不再从 mounted hook 抛出未处理异常。验证结果为 `vue-tsc` 通过、涉及文件 ESLint error 0、Vite/Nitro 生产构建通过，并完成浏览器空状态和接口异常状态视觉验收。
+
+#### 阶段 B：PostgreSQL 状态中心
+
+- 完成 ResearchRepository 的 PostgreSQL 全接口。
+- 迁移 SQLite Job、Event、Checkpoint 和 Approval 数据。
+- 实现乐观锁、事件游标和 Outbox。
+- 保留 SQLite 作为本地开发模式，不再作为多实例生产状态中心。
+
+验收：迁移前后 Job 数、状态、事件数和 checkpoint 一致；并发更新只有一个成功；容器重启后审批和执行状态 100% 恢复。
+
+2026-09-06 阶段 B 已完成。生产 Compose 已将 Deep Research 的事实状态从挂载磁盘 SQLite 切换为 PostgreSQL，SQLite 仍作为显式的本地开发后端。`PostgresResearchStore` 已覆盖 Job、Event、Checkpoint、恢复扫描和任务列表全接口；Job 保存使用 `version` 条件更新实现乐观锁，阻止审批请求或 Worker 并发覆盖新状态；每次 Job 状态提交会在同一事务写入 Outbox，供下一阶段 Dispatcher 可靠投递。数据库增加租户/状态索引、事件顺序索引、checkpoint 索引和未发布 Outbox 索引。
+
+新增幂等迁移工具 `deploy/migrate_research_sqlite_to_postgres.py`，可迁移 SQLite 中的 Job、Event 和 Checkpoint；事件通过来源键去重，重复执行不会重复导入。当前真实环境迁移结果为 Job 4 条、Event 45 条、Checkpoint 8 条。验证结果：原 Deep Research/生产适配器单元回归 15/15 通过；容器内 PostgreSQL 合约测试 1/1 通过，覆盖保存读取、事件顺序、checkpoint 恢复、可恢复任务扫描、乐观锁冲突和 Outbox 发布标记；生产 Agent 已重建并启动，`/health` 与 `/ready` 均正常，运行时确认使用 `PostgresResearchStore`。
+
+#### 阶段 C：Dispatcher 与独立 Worker
+
+- API 改为保存 Job 后写入 Outbox，不直接 `create_task`。
+- 新增 Dispatcher 进程和 Redis Streams/List 队列。
+- 新增独立 Research Worker 镜像或启动命令。
+- 完成 lease、heartbeat、ACK、retry 和 dead-letter。
+
+验收：至少 3 个 Worker 并行运行；同一 Job 不重复执行；某 Worker 被强制终止后任务可由另一 Worker 接续；审批等待期间 Worker 占用为零。
+
+2026-09-06 阶段 C 已完成。生产运行拓扑已拆分为 1 个 FastAPI Agent、1 个 `ResearchDispatcher` 和 3 个独立 `ResearchWorker`。API 在创建或审批任务后只提交 PostgreSQL 状态与 `research_job_ready` Outbox，不再在 API 事件循环中执行长研究任务；Dispatcher 使用 `FOR UPDATE SKIP LOCKED` 原子领取 Outbox，支持领取超时后由其他 Dispatcher 回收，并将任务投递到 Redis Stream；Worker 通过消费者组获取任务，使用 Redis Lease 与心跳阻止同一 research_id 重复执行，结束后 ACK 并删除消息。
+
+Redis Stream 增加 pending 消息自动认领机制：Worker 异常退出后，超过可见性超时的消息可由其他 Worker 接管。非业务预期异常会重新投递并累计 attempt，超过上限后写入独立 dead-letter stream；已取消、已完成或仍在等待审批的任务直接安全 ACK，不占用执行资源。PostgreSQL 仍是 Job、Event、Checkpoint 的唯一事实来源，Redis 只承担可靠分发和短期执行租约，因此 Redis 消息丢失或 Worker 重启不会污染持久状态。
+
+验证结果：分布式运行时单元回归 18/18 通过；真实 PostgreSQL + Redis 集成测试覆盖 Outbox 投递、消费者组领取、Worker 状态更新、ACK、乐观锁和 checkpoint；在线创建的研究任务由独立 Worker 完成并写入 6 条持久事件；生产环境实际运行 1 个 Dispatcher 和 3 个 Worker；完整生产端到端测试报告 `production-e2e-20260906-195136` 为 15/15 通过。
+
+#### 阶段 D：弹性、治理与可观测性
+
+- 增加租户级公平调度、优先级和队列配额。
+- 按队列长度和任务等待时间扩缩 Worker。
+- 建立任务吞吐、排队时长、执行时长、审批时长、重试率和恢复率看板。
+- 将失败原因分类到模型、检索、外部平台、权限、预算和基础设施。
+
+验收：高负载下普通问答不被批量研究任务拖垮；单租户无法占满全部 Worker；所有失败均能关联 research_id、task_id、worker_id 和 trace_id。
+
+2026-09-06 阶段 D 已完成第一版生产治理闭环。`ResearchRequest` 增加 0—9 级优先级；PostgreSQL Outbox 同步保存 tenant_id 和 priority，Dispatcher 使用按租户分组的 `row_number`、租户单轮配额以及优先级排序领取任务，使每轮投递先在租户之间公平轮转，再在租户内部优先处理高优先级任务，避免单个租户的大批任务长期占满队列。
+
+新增管理员运行监控接口 `GET /api/admin/research/runtime`，仅管理员可访问。接口汇总 PostgreSQL 中各状态 Job 数、未发布 Outbox 数、最老等待时间和各租户等待量，以及 Redis Stream 队列深度、活跃 Worker 数、累计入队/ACK/重试/死信数和推荐 Worker 数。Worker 每轮消费写入带过期清理的心跳集合，因此管理端看到的是近期真实存活 Worker，而不是静态配置值。
+
+研究失败新增 `failure_category`，按 permission、budget、retrieval、external_platform、model、infrastructure 和 application 分类，并写入失败事件，便于按故障域统计和告警。新增 `deploy/scale_research_workers.ps1`：管理员设置 `AGENT_JWT` 后可单次执行扩缩，也可使用 `-Watch` 持续根据队列推荐值调用 Docker Compose 调整 Worker 副本数；默认限制在 1—10 个 Worker，生产 Compose 初始运行 3 个。
+
+验证结果：阶段 D 单元回归 16/16 通过；真实 PostgreSQL + Redis 集成测试 3/3 通过，其中公平调度用两个租户、多优先级任务验证每个租户单轮只领取一个且分别选择最高优先级任务；完整生产端到端测试新增管理员运行治理检查后为 16/16 通过，报告为 `production-e2e-20260906-200113`。当前 Agent、Dispatcher、3 个 Worker、PostgreSQL、Redis、Web 和 Milvus 体系均已在线运行。
+
+### 23.13 测试计划与发布门禁
+
+需要增加以下自动化测试：
+
+- 两个不同 research_id 并行运行，状态和 Evidence 互不污染。
+- 一个任务等待审批时，其他任务可继续完成。
+- 重复审批请求不重复投递或执行。
+- 两个 Worker 同时领取同一 Job 时只有一个获得 lease。
+- Worker 在工具调用前、调用后、保存 checkpoint 前后崩溃的恢复测试。
+- Redis 暂时不可用、PostgreSQL 短暂断连和消息重复投递测试。
+- SSE 重连使用 Last-Event-ID 补齐事件，事件无丢失、无重复展示。
+- 租户并发上限、公平调度和优先级测试。
+- 前端计划、执行、证据、报告四阶段视觉回归和交互测试。
+- 键盘操作、对比度、非颜色状态表达和移动端布局测试。
+
+发布门禁建议设置为：审批状态恢复成功率 100%；跨任务污染数 0；重复 Job 执行数 0；越权证据数 0；Worker 故障恢复成功率 100%；事件连续性 100%；前端 typecheck/build 通过；关键审批路径 E2E 全部通过。
+
+### 23.14 预期收益
+
+完成升级后，Deep Research 的审批等待不会占用执行资源，任意 Worker 都能从持久 checkpoint 接续任务；单个 Worker 故障不会导致任务永久丢失；多个租户和多个研究任务可以公平并行执行。前端从“多颜色、长表单式审批卡”转为“中性研究工作台”，用户能够快速判断当前阶段、需要做出的决策和下一步结果，同时保留证据、审批和事件的完整可追溯性。
+
+### 23.15 阶段 A 当前实施记录
+
+2026-09-06 已完成 Deep Research 前端视觉收敛的第一批实现：审批待办页由纵向卡片堆叠改为“待办列表 + 详情工作区”的双栏结构；审批详情增加计划、执行、证据、报告四阶段导航，并增加独立的研究摘要侧栏，集中显示状态、计划版本、任务数、检索预算、并行数、知识来源和审批截止时间。
+
+2026-09-07 完成 Research 计划与执行可视化升级。计划审批卡改为单向阅读结构：研究目标位于最上方，其下只保留一个“当前状态”区域，集中展示总预算、并行任务数和知识来源；研究子任务居中展开；审批意见与批准、保存、重新规划、拒绝操作固定在内容最下方，删除了重复预算和来源表单。Deep Research Planner 不再只按分号拆句：普通研究目标会生成“多源召回 → 长文档/表格结构化提取 → 对称比较与计算 → 证据覆盖和冲突核验 → 带引用报告生成”五段式依赖计划。每个任务保存 purpose、source_scope、planned_tools、expected_output、verification_steps、acceptance_criteria 和 dependencies，审批者能在执行前核验检索范围、计划工具、产物和证据门禁。
+
+问答页右上角新增 Agent 执行轨迹窗口。普通问答展示问题理解、权限过滤与检索、工具调用、证据门禁、答案生成和完成/失败状态；Deep Research 展示当前审批或执行阶段、子任务完成数、各任务摘要与计划工具。Research 审批卡每次轮询或决策后发布最新任务状态，轨迹窗口与持久化 Research Job 同步，不依赖一份孤立的前端临时状态。
+
+2026-09-07 完成第二轮 Research 决策与报告交付优化。计划页将研究目标改为独立内容模块，并把当前状态、检索预算、并行任务数、知识来源拆成四个可快速扫描的信息卡；任务草案仍位于中部，但计划阶段不再直接暴露整页编辑表单。审批区只保留“同意计划并开始”“提出修改”“放弃此次研究”三个决策按钮：提出修改后通过独立对话框收集要求并生成新版本计划，放弃操作需要二次确认且仅取消当前 `research_id`。右上角 Agent 状态增加无需展开即可看到的整体进度条和百分比，展开后仍可查看完整任务与工具轨迹。
+
+正式报告生成器由子任务证据清单升级为标准研究报告结构，包含研究目标、执行摘要、研究范围与方法、分任务核心发现、结构化对比表、证据质量检查、局限性与风险以及去重参考资料。报告最终批准后，结果区直接提供 PDF、Word（DOCX）和 Markdown 三种下载入口；Web 下载代理继续透传当前用户身份，Agent 导出接口再次校验任务所有权、完成状态及批准版本，避免未批准草稿或跨用户报告被导出。
+
+2026-09-07 完成 Deep Research Agentic 链路替换；2026-09-22 将生产推理模型统一更新为 `deepseek-v4.1-flash`。生产环境启用 `RESEARCH_LLM_PLANNING_ENABLED`、`RESEARCH_AGENT_LOOP_ENABLED` 和 `RESEARCH_LLM_REPORT_ENABLED`。规划阶段由模型根据研究目标、用户修改意见、已批准知识来源和可用工具动态生成 3—7 个任务的有界 DAG；输出经过 Pydantic、工具白名单、来源白名单、依赖顺序、并行度和总预算校验，异常时才回退到确定性五步计划。
+
+每个 Research Worker 现在执行独立的有界 ReAct 循环：模型观察当前任务、依赖任务证据和工具 schema，动态选择 `search_documents`、`get_document`、`search_tables`、`calculate`、`compare_evidence`、`web_research` 或 `generate_report`；每个调用继续经过参数校验、超时、权限上下文和文档 ACL 过滤。工具结果被标准化为 Evidence，实际工具名、成功状态、耗时和证据数写入任务 `tool_trace`，前端任务区及右上角 Agent 轨迹显示真实调用而非计划占位。达到任务预算、循环步数或证据充分条件后停止；无有效证据时仅允许在批准范围内执行一次确定性检索降级。
+
+综合阶段改为由模型基于已持久化且通过权限与证据门禁的材料撰写正式 Markdown 报告。输入证据设有总字符预算，提示词要求综合而非逐条复制，并强制事实引用 `[证据 evidence_id]`；生成后检查报告长度、章节结构和引用 ID 白名单，发现未知引用或模型异常时回退到结构化确定性报告。新增 Agentic Research 专项测试覆盖动态计划边界和报告引用约束；本轮 Research 专项回归为 17/17 通过。
+
+审批卡取消整卡绿色背景以及普通流程中的大面积黄色提示，统一使用中性背景、低对比边框和单一主色。绿色不再承担页面主题色；黄色只保留给真正的超时状态；红色只用于证据冲突、失败和拒绝等风险场景。计划重规划、补充检索等次要操作降为 neutral outline，批准类主操作统一使用 primary，拒绝类操作继续使用 error ghost。
+
+本批新增 `ResearchStageStepper.vue` 和 `ResearchSummaryAside.vue`，将阶段表达和摘要信息从原审批卡中解耦。原有后端接口、审批幂等键、状态轮询和权限判断保持不变，降低纯视觉升级对业务链路的影响。验证结果：`pnpm --dir web typecheck` 通过；数据库迁移通过；Vite 生产构建成功生成 `web/.output`。后续阶段 A 增量可继续把计划、执行、证据、报告和时间线拆为独立面板，并补充浏览器视觉回归测试。
+
+### 23.16 在线问答修复与向量检索复验（2026-09-07）
+
+完整 12 项在线问答回归首次得到 10/12，通过项覆盖意图分类、向量/BM25/混合检索、Research 编排、表格交互、工具说明、权限、不确定性、答案格式和性能基线。两项失败均为评测客户端固定 120 秒超时，不是 DashScope 403 或服务崩溃；报告为 `deploy/test-reports/online-qa-20260907-005036.{json,html}`。评测器随后增加 `--timeout-seconds` 参数并将默认值调整为 180 秒，继续记录实际总耗时，不以放宽超时替代性能分析；同时使用 nearest-rank 规则修正小样本 P95 计算。
+
+该轮日志发现生产 Agent 的 hybrid 检索连接 `host.docker.internal:19530` 失败后退化到 BM25。根因是 `data-persistence/docker-compose.yml` 中的 Milvus、etcd 和 MinIO 未随业务 Compose 启动，而非检索代码或地址错误。恢复向量基础设施后，从 Agent 容器连接 19530 成功；定向在线复验中检索返回 5 条证据、检索耗时 2.817 秒，未出现新的 `VECTOR_SEARCH_FALLBACK`。`deploy/start-bank-agent.ps1` 已改为先启动向量基础设施，再启动业务服务，并在打开前端前同时检查 19530 端口、Agent ready 状态和 `retrieval_ready`，避免日常启动后发生静默降级。
+
+引用溯源用例原问题未指定具体事实，模型合理请求澄清却被评测器判失败。用例已改为可唯一核验的“NSFR 最低持续监管要求”，定向真实在线复验 1/1 通过：答案正确返回至少 100%，质量分 1.0，引用 1 条，总耗时 25.82 秒；报告为 `deploy/test-reports/online-qa-20260907-012417.{json,html}`。对比证据门禁也支持同一实体两个指标由一个明确比较查询覆盖，同时继续要求指标、数值和统计对象真实出现在证据中；相关 Evidence Gate 单元测试 19/19 通过。
+
+## 24. 多模态金融 Agentic RAG 后续升级计划
+
+### 24.1 产品定位与核心优势
+
+多模态升级不等同于“给扫描 PDF 加一个 OCR 接口”。金融文档中的重要事实经常同时分布在正文、脚注、表格、折线图、柱状图、流程图、印章和页面版式中；仅提取纯文本会丢失表头层级、单位、时间轴、图例、上下文归属和跨页关系。后续目标是将项目升级为**权限感知、版面感知、证据可追溯的多模态金融 Agentic RAG**。
+
+核心优势应集中在以下五点：
+
+1. **面向金融文档，而非通用看图问答。**重点处理财报、监管报告、研究报告和制度文件中的复杂表格、图表、脚注、指标口径与跨页结构。
+2. **Agent 按需调用视觉能力。**普通文本问题不调用昂贵视觉模型；只有文本证据不足、查询明确涉及图表/扫描页或证据门禁发现字段缺失时，才触发页面定位、局部裁剪、视觉理解和结果校验。
+3. **文本、表格、图表形成统一证据链。**回答中的每个关键数值都能关联文档、页码、区域坐标、图表/表格编号、原始截图和解析方式，而不是只给出整份 PDF 链接。
+4. **沿用现有权限隔离。**多模态页面、裁剪图、OCR 文本、图表结构和向量都继承原文档 ACL；权限过滤发生在检索和模型上下文构建之前，临时图片使用短时访问地址并记录审计。
+5. **成本、质量与隐私可治理。**按文档密级、页面类型和置信度路由到本地模型或云端视觉模型；缓存页面级结果，避免每次问答重复识别，并通过专项评测衡量数值、单位、表格和引用准确率。
+
+### 24.2 目标能力范围
+
+| 能力 | 用户价值 | 典型金融场景 |
+| --- | --- | --- |
+| 扫描件理解 | 无文本层的 PDF 也可检索 | 扫描版制度、历史年报、盖章文件 |
+| 版面结构恢复 | 保留标题、分栏、脚注和阅读顺序 | 双栏监管报告、跨页章节 |
+| 复杂表格重建 | 按单元格、表头、单位和期间检索 | 资产负债表、资本充足率表、附注 |
+| 图表语义与数值抽取 | 回答趋势、峰值、同比和异常点 | LCR/NSFR 趋势图、风险敞口柱状图 |
+| 图文联合检索 | 同时使用正文解释和图表数据 | “指标下降原因及对应季度变化” |
+| 页面级问答 | 用户可圈选图片或页面区域提问 | 划词/框选图表追问 |
+| 多模态报告生成 | 报告可引用并嵌入获批图表 | Deep Research 对比报告 |
+| 视觉证据核验 | 降低 OCR 错数、错单位和错列 | 金额、百分比、负号、合并单元格核对 |
+
+首期不建议覆盖视频、语音或实时摄像头；这些能力与企业知识库主场景关系较弱，会分散数据治理和评测资源。多模态第一阶段应聚焦 PDF 页面、图片、表格和图表。
+
+### 24.3 总体架构
+
+```text
+本地文件 / Confluence / 飞书 / 用户附件
+    |
+    v
+原始文件与 ACL 登记
+    |
+    v
+页面渲染与类型检测
+    |-- 原生文本页 ------> 版面解析
+    |-- 扫描页 ----------> OCR / 视觉文字识别
+    |-- 表格区域 --------> 表格结构恢复与单元格校验
+    `-- 图表区域 --------> 图例、坐标轴、数据点与趋势抽取
+    |
+    v
+统一 Multimodal Document IR
+    |-- TextBlock / TableBlock / ChartBlock / FigureBlock
+    |-- page + bbox + parent_id + source_id + ACL
+    `-- 原始截图 + 结构化内容 + 置信度 + 解析版本
+    |
+    v
+多索引构建
+    |-- 文本与图表描述向量
+    |-- BM25 关键词索引
+    |-- 表格字段/单元格索引
+    `-- 页面/图片视觉向量（按需）
+    |
+    v
+权限过滤后的多路候选召回
+    |
+    v
+跨模态重排、父子聚合与证据门禁
+    |
+    v
+Agent 按需调用视觉工具进行二次确认
+    |
+    v
+带页码、区域截图、表格单元格和来源链接的回答/研究报告
+```
+
+### 24.4 统一多模态文档模型
+
+在现有 Document IR、TableIR 和 Chunk 之上增加统一的 `MultimodalBlock`，避免 OCR、表格和图片各自形成无法关联的数据孤岛。推荐字段包括：
+
+- 身份字段：`tenant_id`、`doc_id`、`source_id`、`page_no`、`block_id`、`parent_id`、`content_hash`。
+- 类型字段：`text`、`table`、`chart`、`figure`、`formula`、`footnote`、`header_footer`。
+- 空间字段：页面宽高、`bbox`、阅读顺序、跨页关系和相邻块 ID。
+- 内容字段：原始文本、规范化文本、Markdown 表格、单元格矩阵、图表标题、图例、坐标轴、数据序列和视觉摘要。
+- 溯源字段：原文件地址、页面截图地址、区域裁剪地址、解析器、模型版本、时间和置信度。
+- 权限字段：文档 ACL 快照标识和密级；块级数据默认只收紧权限，不能扩大原文权限。
+
+同一个表格或图表同时保存三种表示：原始区域图用于人工核验，结构化 JSON 用于计算和精确过滤，自然语言描述用于语义检索。回答引用必须指向共同的 `block_id`，从而在页面上实现“查看原图—查看结构化值—查看模型解释”的闭环。
+
+### 24.5 多模态解析与索引流程
+
+1. 文件接入后先完成病毒检查、格式校验、内容哈希、来源登记与 ACL 快照。
+2. PDF 按页渲染，检测原生文本覆盖率、图片比例、表格/图表区域和页面旋转；普通文本页不调用视觉模型。
+3. 扫描页先走本地 OCR；低置信度、复杂版面或策略允许的页面再送视觉模型，敏感文档默认留在本地。
+4. 表格恢复表头层级、合并单元格、行列坐标、单位、期间和脚注；跨页表根据重复表头与列对齐合并。
+5. 图表抽取标题、指标、图例、时间轴、单位、数据点和趋势描述；无法可靠读数时只保留趋势结论并标记“不支持精确数值”。
+6. 视觉结果与 PDF 原生文本对齐；数值、单位或实体冲突时保留两个候选并降低置信度，不静默覆盖。
+7. 生成语义子块和父级页面/章节块；表格按指标或行组建子块，图表按数据系列和说明建子块。
+8. 分别写入文本、表格与可选视觉索引，并绑定同一 ACL、`doc_id`、`page_no` 和 `block_id`。
+9. 同一文件内容哈希未变化时复用解析结果；模型或解析器升级时按版本执行增量重解析。
+
+### 24.6 Agent 工具与执行链路
+
+建议在现有八工具基础上逐步增加以下多模态工具，而不是把整页图片直接塞给主模型：
+
+| 工具 | 输入 | 输出 | 作用 |
+| --- | --- | --- | --- |
+| `locate_visual_evidence` | query、doc/page 范围、ACL 上下文 | 相关页面与区域候选 | 先定位，避免全文件视觉推理 |
+| `inspect_page_region` | doc_id、page、bbox、question | 区域解释、置信度、证据 ID | 对图表或扫描区域二次理解 |
+| `extract_table_cells` | table_block_id、指标、期间 | 单元格值、表头路径、单位、坐标 | 提供可计算的精确表格数据 |
+| `extract_chart_series` | chart_block_id、目标系列 | 数据点/趋势、坐标轴、置信度 | 读取图表趋势与有限数值 |
+| `verify_numeric_evidence` | 候选数值、相关块 | 一致/冲突、推荐值、理由 | 在生成答案前核验数值和单位 |
+| `render_citation_snapshot` | evidence_id | 带高亮的安全裁剪图 | 给用户展示可视化溯源 |
+
+在线问答推荐链路为：先执行权限过滤后的文本、表格和视觉描述联合召回；若证据已经包含可靠结构化值则直接回答；若证据门禁发现数值缺失、图表引用未核验或 OCR 置信度过低，Agent 才调用区域视觉工具；工具结果再次进入数值校验和证据门禁。这样能让视觉模型成为“受控工具”，而不是绕过检索、权限和引用规则的第二套问答系统。
+
+Deep Research 可以在计划中明确生成“定位相关图表—抽取目标序列—与表格/正文交叉验证—检查统计口径—生成比较表”的依赖任务。涉及大量页面时，Worker 并行处理不同文档，但同一个图表的抽取与校验保持顺序依赖；每次外部视觉调用计入预算，并在超出批准页数或新增外部来源前触发已有审批机制。
+
+### 24.7 检索、重排与回答策略
+
+- 查询理解识别 `chart_intent`、`table_intent`、`layout_intent` 和 `exact_numeric_intent`，但不只依赖分类结果；文本召回不足也可触发视觉补检。
+- 第一阶段并行召回正文、表格描述和图表描述；仅在图片语义检索有明确收益后再增加视觉向量索引，避免过早引入高成本索引。
+- 重排特征加入模态类型、页面邻近度、标题归属、表头路径、单位匹配、时间范围、OCR 置信度和 ACL 一致性。
+- Parent-Child 聚合以精确子块命中为入口，补齐同页标题、脚注、正文解释以及所属章节；不能只返回孤立图表描述。
+- 精确数值问题优先使用结构化单元格或经校验的数据点；视觉模型的自然语言描述不能直接覆盖结构化值。
+- 回答必须区分“图中明确数值”“根据坐标近似读取”和“仅能判断趋势”，防止把估计值包装成确定事实。
+- 引用卡显示来源、页码、区域类型、置信度和“查看原图”；对表格引用可高亮目标单元格，对图表引用高亮对应图例或数据区域。
+
+### 24.8 权限、隐私与安全设计
+
+1. 页面图片、区域裁剪、OCR 文本和视觉向量全部继承源文档 ACL，并使用 `tenant_id + doc_id` 作为命名空间。
+2. 在页面定位和向量召回阶段先注入授权 `doc_ids`，未授权页面不能成为候选，更不能发送给外部视觉模型。
+3. 文档分为 `public/internal/confidential/restricted` 等密级；高密级默认只允许本地 OCR/视觉运行时，外发必须有租户级策略和审计授权。
+4. 云端调用前只裁剪必要区域，并可对姓名、账号、身份证号等敏感字段先脱敏；禁止发送整份文档作为便利性捷径。
+5. 临时截图使用短时签名地址或受控代理，不公开对象存储路径；导出报告前再次检查引用权限。
+6. 审计记录调用者、文档、页码、区域、模型、用途、耗时和 token/费用，不记录不必要的图片正文。
+7. ACL 变更或远端权限同步后，原始块、派生 OCR、视觉摘要、缓存和截图访问权限必须同步失效。
+
+### 24.9 质量评测体系
+
+多模态能力不能只用“模型看起来回答正确”验收。建议建立四层评测集：
+
+| 层级 | 核心指标 | 说明 |
+| --- | --- | --- |
+| 解析层 | OCR CER/WER、版面阅读顺序、表格 TEDS、单元格准确率 | 判断是否正确还原页面 |
+| 检索层 | Recall@K、MRR、模态召回率、证据页/区域命中率 | 判断正确页面和区域是否被找到 |
+| 推理层 | 数值准确率、单位准确率、趋势判断、跨模态一致率 | 判断是否正确使用表格和图表 |
+| 产品层 | 引用可点击率、原图核验成功率、用户采纳率、P95 延迟、单问成本 | 判断能力是否真正可用 |
+
+专项黄金集至少覆盖：扫描中文制度、双栏英文报告、跨页表、合并表头、负数/括号金额、百分比与基点、折线/柱状/堆叠图、多图例、脚注修正、正文与图表冲突、无权限图片和低分辨率页面。每个样本保存期望文档、页码、bbox、单元格/数据点、答案、单位、允许误差和权限主体。
+
+发布门禁建议为：未授权视觉证据数为 0；精确数值题不允许引用无置信度的视觉描述；表格关键单元格准确率不低于 95%；引用区域命中率不低于 90%；云端视觉外发策略违规数为 0；多模态链路 P95 和单问成本不超过配置预算。指标阈值需以首批真实数据基线校准，不能在没有评测报告时对外宣称达到。
+
+### 24.10 分阶段实施计划
+
+#### 阶段 M1：统一 IR 与页面级证据（2—3 周）
+
+- 增加 MultimodalBlock、页面 bbox、截图和解析版本字段。
+- 将现有 PDF/OCR/TableIR 接入统一证据模型。
+- 实现页面预览、区域高亮与 ACL 继承。
+- 建立 100—200 页小型金融页面黄金集。
+
+验收：原有文本检索无回归；所有表格证据可定位到页和区域；不同用户无法访问对方截图；解析结果可按版本增量重建。
+
+#### 阶段 M2：复杂表格与扫描件（3—4 周）
+
+- 接入本地 OCR 与可配置视觉 API 路由。
+- 完成跨页表、合并表头、单位/期间恢复和单元格检索。
+- 新增 `extract_table_cells` 与 `verify_numeric_evidence`。
+- 在真实财报和监管报告上建立数值问答回归集。
+
+验收：关键单元格准确率达到设定门禁；金额、比例、负号和单位错误可被校验发现；敏感文档不发生未授权外发。
+
+#### 阶段 M3：图表理解与跨模态检索（3—5 周）
+
+- 检测并索引图表标题、图例、坐标轴、系列和趋势描述。
+- 新增区域定位、图表序列抽取与可视化引用工具。
+- 实现正文—表格—图表的联合重排和同页/同章节聚合。
+- 支持用户上传或框选图表直接提问。
+
+验收：黄金集证据区域命中率达到目标；趋势题、峰值题和跨模态对比题通过；近似读取在答案中明确标记误差和置信度。
+
+#### 阶段 M4：Deep Research 与生产治理（2—3 周）
+
+- Planner 能拆解多模态任务并估算页面数、模型调用和费用。
+- Worker 并行执行页面任务，checkpoint 保存每个区域处理状态。
+- 增加视觉调用审批、预算、缓存、重试、降级和监控。
+- 报告支持插入获批图表及带页码的可视化引用。
+
+验收：Worker 中断后不重复计费或污染证据；超预算调用必须审批；报告中的图片、数字和文字引用一致；多租户并发下普通问答不被批量视觉任务拖慢。
+
+### 24.11 推荐技术策略与取舍
+
+- **模型策略：**优先采用“本地页面检测/基础 OCR + 云端视觉模型疑难页复核”的级联方案。若企业数据禁止外发，可替换为本地部署的文档视觉模型，而不改变工具和 IR 契约。
+- **存储策略：**原文件与页面图进入对象存储，结构化块和审计进入 PostgreSQL，向量进入 Milvus，短时任务和缓存进入 Redis；不要把大图片直接存进数据库或消息队列。
+- **成本策略：**按内容哈希缓存页面和区域结果，先定位后裁剪，只处理命中页；同一解析版本不重复调用模型。
+- **可靠性策略：**所有视觉输出都带模型版本、置信度和原始坐标；低置信度结果进入二次模型/人工复核，不直接成为确定性答案。
+- **兼容策略：**多模态能力通过统一 Evidence 接口接入现有 Agent、审批、ACL、引用和评测体系，避免重写现有 RAG 主链路。
+
+### 24.12 最终产品形态
+
+升级完成后，用户不仅能问“报告中 LCR 是多少”，还可以问“比较两份监管报告图表中的 LCR 与 NSFR 趋势，核对表格数值和脚注口径，并生成带原图证据的报告”。系统先在权限范围内定位正文、表格和图表，再由 Agent 选择必要工具完成数值抽取、计算、冲突核验和引用生成；用户可点击答案中的证据直接查看被高亮的页面区域。该形态把当前项目的 Agentic RAG、权限隔离、结构化检索、Deep Research 和生产治理连成一条统一链路，是比单纯“支持图片问答”更清晰、更难替代的核心优势。
+
+## 25. 后端平台化与 Agent 基础设施升级计划
+
+### 25.1 当前成熟度判断
+
+当前项目并非只有 Agent Demo：已经具备 FastAPI API、JWT/RBAC、文档 ACL、Redis 流量治理、PostgreSQL Research 状态、Outbox、Redis Stream、Dispatcher、独立 Worker、checkpoint、审批幂等和容器化部署。不过后端各领域成熟度不一致：Deep Research 已接近生产化任务系统，而普通会话、长期记忆、部分审计和权限数据仍保留 SQLite 或进程内实现；文档入库、索引更新、文件对象、连接器同步和统一运维也没有全部达到 Research 链路的可靠性标准。
+
+因此后续不应盲目把所有代码拆成微服务，而应先建设一个**模块化单体 API + 可靠异步任务平面 + 统一数据与治理底座**。业务边界稳定、容量或故障域确有独立需求后，再把 Ingestion、Research 或 Connector Worker 拆成独立服务。这样既能避免 Agent 能力“头重脚轻”，也不会为了架构图好看而增加分布式复杂度。
+
+### 25.2 后端目标架构
+
+```text
+Web / 第三方客户端
+    |
+API Gateway / BFF
+    |-- TLS、CORS、请求大小、限流、Request ID
+    |-- JWT 校验、租户解析、用户与角色上下文
+    `-- 统一错误码、版本路由和审计入口
+    |
+FastAPI 模块化应用层
+    |-- Identity & ACL
+    |-- Conversation & Memory
+    |-- Knowledge & Document
+    |-- Agent & Tool Execution
+    |-- Research & Approval
+    |-- Feedback & Evaluation
+    `-- Admin & Operations
+    |
+领域服务与可靠任务平面
+    |-- Ingestion Job / Connector Sync Job
+    |-- Embedding & Index Job
+    |-- Research Job
+    |-- Export Job / Evaluation Job
+    `-- Outbox -> Dispatcher -> Redis Stream -> Worker
+    |
+统一数据底座
+    |-- PostgreSQL：业务事实、状态、ACL、审计、记忆元数据
+    |-- Object Storage：原文件、页面图、导出物、临时附件
+    |-- Milvus：向量与多模态索引
+    |-- Redis：缓存、限流、租约、Stream 和短时状态
+    `-- BM25/OpenSearch（按规模演进）：关键词与过滤检索
+    |
+可观测与治理
+    |-- Metrics / Logs / Traces
+    |-- SLO、告警、成本、模型与工具调用审计
+    `-- 备份恢复、迁移、密钥、数据保留和删除传播
+```
+
+### 25.3 优先补齐的核心领域
+
+#### 1. 统一身份、租户与权限中心
+
+- 将用户、部门、角色、文档 ACL、连接器身份映射和权限版本统一迁移到 PostgreSQL。
+- 每个业务实体强制包含 `tenant_id`；Repository 默认带租户条件，避免开发者漏写过滤。
+- JWT 只承担身份声明，数据库保存角色和权限事实；高风险管理操作支持权限版本校验和强制重新认证。
+- 建立 `ACL_CHANGED` 领域事件，使 BM25、Milvus、缓存、附件预览和多模态派生数据同步失效。
+- 远端 Confluence/飞书权限同步失败时默认拒绝扩大访问范围，并保留最后成功版本、差异和告警。
+- 管理员查看全部文档也必须经过显式管理权限和审计，不能使用代码中的万能绕过开关。
+
+#### 2. 知识库与文件生命周期服务
+
+- 用 PostgreSQL 管理 Document、DocumentVersion、Source、IngestionJob、IndexVersion、SyncCursor 和 DeletionTombstone。
+- 原文件、页面截图、解析产物和导出文件进入 MinIO/S3 兼容对象存储；数据库只保存元数据和对象键。
+- 上传采用初始化、分片/直传、完成确认三阶段，支持大小校验、MIME 检查、内容哈希、病毒扫描和重复文件检测。
+- 明确状态机：`uploaded -> validating -> parsing -> indexing -> active`，失败状态包含可重试原因；只有 active 版本能进入在线检索。
+- 文档更新使用新版本建索引，验证成功后原子切换 active index；删除先生成 tombstone，再清除 BM25、Milvus、缓存、对象和派生内容。
+- 页面展示索引进度、失败步骤和重试入口，避免用户上传后只能猜测“是否入库成功”。
+
+#### 3. 普通会话、记忆和审计生产化
+
+- 将普通会话、消息、摘要、用户画像、语义记忆、反馈和审计从 SQLite/内存迁移到 PostgreSQL。
+- 会话与消息使用服务端生成 ID、递增序号和乐观锁，保证重试、刷新和多标签页下不重复写入或覆盖。
+- 长期记忆保留用户级命名空间、来源消息、提取模型、置信度、版本、过期时间和删除原因。
+- 摘要生成、语义记忆抽取和遗忘任务改为异步 Job，不阻塞问答主链路；读取时按用户、租户与用途过滤。
+- 审计分为安全审计、业务事件和模型/工具执行事件，保存必要元数据，避免日志系统承担业务事实存储。
+- 支持用户清除会话、导出个人数据和删除长期记忆，并保证缓存、向量和备份保留策略一致。
+
+#### 4. 通用任务中心
+
+现有 Research 的 Outbox、Dispatcher、Redis Stream、lease、heartbeat、retry 和 dead-letter 应抽象为通用 Job 平台，供文档解析、向量化、连接器同步、报告导出、记忆压缩和离线评测复用。
+
+统一 Job 至少包含：`job_id`、`tenant_id`、`job_type`、`resource_id`、`status`、`priority`、`progress`、`checkpoint`、`attempt`、`idempotency_key`、`worker_id`、`trace_id`、`error_category` 和时间字段。API 只负责事务内保存业务状态和 Outbox；Dispatcher 投递；Worker 执行；PostgreSQL 作为事实来源，Redis 不作为最终状态数据库。
+
+任务中心必须支持：
+
+- 同一文件版本或同步游标的幂等执行。
+- 指数退避、最大重试、死信队列和管理员重放。
+- 取消、暂停、继续和 checkpoint 恢复。
+- 租户公平调度、优先级、并发配额和资源型队列隔离。
+- Worker 崩溃接管和重复消息安全消费。
+- 进度 SSE、断线续传和前端状态恢复。
+- 对外 API 请求与后台 Job 的 trace 关联。
+
+#### 5. API 契约与应用层治理
+
+- 所有写接口支持 `Idempotency-Key`；创建会话、上传完成、审批、反馈和导出重试不会产生重复实体。
+- 列表接口统一 cursor 分页、过滤、排序和字段投影，避免数据量增大后 offset 性能退化。
+- 统一错误结构：`code`、`message`、`request_id`、`details`、`retryable`，前端不解析随意拼接的异常文本。
+- OpenAPI 按版本发布；请求/响应模型与数据库模型分离，禁止将内部字段直接暴露给前端。
+- 统一超时、取消传播和资源清理；客户端断开后停止不必要的普通问答生成，但持久 Research Job 根据策略继续执行。
+- 外部 LLM、Embedding、Confluence、飞书和 OCR 使用适配器接口、连接池、超时、有限重试、熔断和降级策略。
+- Tool 输入使用 Pydantic/JSON Schema 严格校验，输出采用尺寸上限和对象引用，禁止超大 JSON 直接进入上下文或 HTTP 响应。
+
+### 25.4 数据一致性设计
+
+后端完善的重点不是“多建几个表”，而是定义跨 PostgreSQL、Milvus、BM25、对象存储和 Redis 的一致性边界：
+
+1. PostgreSQL 保存业务事实和状态，不尝试让向量库成为主数据库。
+2. 业务状态与 Outbox 在同一事务提交，防止数据库写成功但消息丢失。
+3. Worker 使用稳定幂等键写派生结果；重复投递不会重复建索引或重复扣费。
+4. 索引采用版本号和别名/active pointer；新索引构建完成并验收后再切换，失败不影响旧版本查询。
+5. 删除采用 tombstone 和补偿任务，持续检查对象、关键词索引、向量、缓存和派生证据是否全部清除。
+6. ACL 使用版本号；检索缓存键必须包含 `tenant_id + user/permission fingerprint + index_version`，权限变化后旧缓存自然失效。
+7. 对账任务定期比较 PostgreSQL 文档版本、Milvus entity、BM25 索引和对象存储，发现孤儿或缺失数据后修复并告警。
+
+### 25.5 高并发与性能治理
+
+- API 层保持无状态，可运行多个 Uvicorn Worker/容器；本地全局变量不得保存用户会话或任务事实。
+- 使用异步 HTTP Client 和数据库连接池；CPU 密集型解析、Embedding 和导出必须进入独立 Worker。
+- 普通问答、Research、Ingestion 和 Connector Sync 使用不同并发池或队列，避免大任务占满在线请求资源。
+- 对热点权限白名单、文档元数据和安全可缓存的检索结果使用 Redis，但缓存键必须包含权限指纹和索引版本。
+- 流式回答建立背压和慢客户端上限；服务端记录真实 provider TTFT、首个 SSE 事件、首个答案 token 和总耗时。
+- 为 LLM、Embedding、Milvus、PostgreSQL 和外部连接器分别设置 timeout、bulkhead 和熔断，避免单个依赖拖垮整个服务。
+- 以租户和用户维度执行 RPM、并发、token、Research 预算和上传容量限制，并返回可解释的重试时间。
+- 性能目标按接口分层，不能用一个总 P95 混合 `/health`、普通问答和 Deep Research。
+
+建议首版 SLO：非生成类 API P95 小于 300ms；普通问答首个进度事件 P95 小于 500ms；检索 P95 小于 3s；服务月可用性不低于 99.9%；Research Job 接受后 2s 内持久化并可查询；权限过滤漏放数为 0。生成耗时和真实 TTFT 需要基于模型供应商实测建立独立基线。
+
+### 25.6 可观测性、运维与安全
+
+- 使用统一 `request_id / trace_id / session_id / job_id / research_id / tool_call_id` 贯穿 API、队列、Worker、数据库和模型调用。
+- 指标覆盖请求量、错误率、延迟、连接池、队列长度、任务等待、重试/死信、检索降级、模型 token/费用、缓存命中和 ACL 拒绝。
+- 日志采用结构化 JSON 并进行 PII/密钥脱敏；Prompt 与证据全文默认不写普通日志，需要专项授权才能采样。
+- 接入 OpenTelemetry；开发环境可使用轻量看板，生产可对接 Prometheus/Grafana、Loki/ELK 和 Tempo/Jaeger。
+- 健康检查分为 liveness、readiness 和 dependency status；Milvus 故障导致 hybrid 降级时不能仍显示“完整检索正常”。
+- 建立数据库与对象存储备份、恢复演练、迁移回滚和 RPO/RTO；只声明“有备份”不算验收完成。
+- 密钥进入 Docker Secret、系统密钥管理或企业 Vault，不保存在仓库和镜像；建立轮换、最小权限和泄露响应流程。
+- 管理后台增加任务重放、死信、同步游标、索引版本、依赖状态、成本和审计查询，但危险操作需要二次确认和权限校验。
+
+### 25.7 后端测试金字塔与发布门禁
+
+| 层级 | 必测内容 |
+| --- | --- |
+| 单元测试 | 状态机、权限策略、错误映射、幂等键、缓存键、领域规则 |
+| Repository 合约测试 | PostgreSQL 各实现的一致行为、租户过滤、乐观锁和事务回滚 |
+| 集成测试 | PostgreSQL、Redis、Milvus、MinIO、BM25 与 Worker 的真实容器交互 |
+| 契约测试 | Web-BFF-Agent、Tool、Connector、LLM Adapter 的请求响应兼容性 |
+| 故障注入 | Worker 崩溃、重复消息、Redis/Milvus 短断、模型超时、数据库连接耗尽 |
+| 安全测试 | 越权访问、对象 ID 枚举、恶意文件、提示注入、SSRF、日志泄密 |
+| 性能测试 | API、SSE、上传、检索、任务队列和多租户公平性 |
+| 数据恢复测试 | 备份恢复、索引重建、删除传播和对账修复 |
+
+发布门禁至少包括：跨租户数据泄露 0；重复请求产生的重复业务实体 0；未处理死信 0；数据库迁移可回滚；关键 Repository 合约全部通过；Worker 崩溃恢复成功率 100%；删除传播无残留；依赖降级状态可观测；非生成 API、检索和流式首事件均满足各自性能基线。
+
+### 25.8 分阶段实施顺序
+
+#### 阶段 B1：统一生产数据底座（3—4 周，最高优先级）
+
+- 会话、消息、长期记忆、权限和审计迁移到 PostgreSQL。
+- 引入数据库迁移工具、Repository 契约和连接池。
+- 引入 MinIO/S3 对象存储，接管原文件、页面图和导出物。
+- 所有核心实体补齐 tenant、version、created/updated 和软删除/墓碑语义。
+
+验收：生产模式不依赖 SQLite 保存核心事实；多实例读取一致；迁移可重复、可回滚；文件和元数据可备份恢复。
+
+2026-09-22 阶段 B1 已完成第一版生产替换。新增 `002_platform.sql`，将用户、部门、文档 ACL、普通问答审计、会话摘要、用户长期记忆、文档版本、同步游标、删除墓碑和通用任务状态统一纳入 PostgreSQL，并保留显式 SQLite 适配器作为单元测试和本地轻量开发模式。生产 Compose 已启用 PostgreSQL 权限、会话与记忆适配器；管理员用户和部门操作自动限定当前租户，普通检索仍在候选召回前生成授权文档白名单。
+
+新增独立 MinIO 对象存储服务，原始上传文件使用 `tenant/doc/version` 对象键保存，数据库只记录版本、哈希、MIME、大小和对象位置。对象存储凭据不写入仓库；当前 Compose 为兼容现有部署复用 Redis 部署密钥，正式多主机生产环境应在密钥管理系统中拆分为独立凭据。新增幂等迁移工具 `deploy/migrate_platform_to_postgres.py`，实际迁移旧数据为用户 2、部门 2、文档 15、ACL 15、问答审计 909、长期事实 7、会话摘要 1；重复执行不会重复插入唯一实体。启动迁移增加 PostgreSQL advisory lock，API、Dispatcher 和 Worker 并发启动时不会发生重复 DDL 竞态。
+
+#### 阶段 B2：知识库生命周期与通用任务中心（4—5 周）
+
+- 实现 DocumentVersion、IngestionJob、IndexVersion 和 SyncCursor 状态机。
+- 将 Research 可靠执行能力抽成通用 Job/Outbox/Dispatcher/Worker 基础设施。
+- 解析、Embedding、索引、连接器同步、导出和记忆压缩全部异步化。
+- 增加进度查询、SSE、取消、重试、死信与管理员重放。
+
+验收：上传后状态可追踪；失败可定位到具体阶段；Worker 重启后续跑；重复任务不重复入库；索引切换期间在线查询不中断。
+
+2026-09-22 阶段 B2 已完成第一版完整闭环。文档生命周期增加 `uploaded -> validating -> indexing -> active` 状态、不可变 DocumentVersion、内容 SHA-256、active version、index version、错误字段、SyncCursor 和 DeletionTombstone。生产上传先在一个 PostgreSQL 事务中写入文档、版本、ACL、Job 与 Outbox，再由 Platform Dispatcher 投递 Redis Stream；两个独立 Platform Worker 执行解析、语义分块、Embedding、Milvus 写入、BM25 重建和版本原子激活。相同租户、任务类型和 `Idempotency-Key` 只生成一个 Job。
+
+通用任务模型记录 tenant、job type、resource、priority、progress、checkpoint、result、attempt、worker、trace、error category、cancel flag 和 version；支持事务 Outbox、租户公平领取、重试、取消请求、事件记录和乐观锁。新增 `/api/jobs/{job_id}` 与取消接口，查询强制限定当前租户且不向前端暴露原始 payload/checkpoint。删除链路先写 tombstone，再由 Worker 清理 MinIO 对象、Milvus chunks、文档 JSON、BM25、ACL 和派生状态，完成后标记墓碑。
+
+真实生产验收创建了一份 TXT 金融知识文档：对象先写入 MinIO，Job 从 queued 进入 running，独立 Worker 完成 1 个 Block、1 个 Chunk、向量与 BM25 索引后进入 succeeded/100%，随后删除 Job 成功清理 1 个对象并确认文档不可再读取，测试数据未残留。真实 PostgreSQL 集成测试 2/2 通过，覆盖权限/会话/记忆租户隔离、Job 幂等、Outbox 和乐观锁；Agent 完整单元回归 375/375 通过。生产当前运行 1 个 API、1 个 Platform Dispatcher、2 个 Platform Worker、1 个 Research Dispatcher、3 个 Research Worker、PostgreSQL、Redis、MinIO 和 Milvus。
+
+#### 阶段 B3：API、缓存与高并发治理（3—4 周）
+
+- 统一错误码、幂等、cursor 分页、API 版本和客户端契约。
+- 完成多实例 API、连接池、缓存权限指纹、队列隔离和背压。
+- 对所有外部依赖增加超时、重试、熔断和 bulkhead。
+- 按接口建立性能基线、容量模型和压测门禁。
+
+验收：水平扩容后会话无污染；50/100 并发下无连接池耗尽；Research/入库高负载不拖垮普通问答；缓存不产生越权结果。
+
+2026-09-22 阶段 B3 已完成生产治理升级。API 新增兼容式 `/api/v1` 路由，旧 `/api` 保持可用；所有响应返回 `X-API-Version`、`X-Request-ID` 和 `X-Trace-ID`。HTTP、参数校验、鉴权、限流与未捕获异常统一返回 `code/message/detail/request_id/details/retryable`，其中 `detail` 用于兼容既有前端。文档列表和平台任务列表支持 cursor/keyset 分页，旧 page/page_size 仍可使用，避免大数据量 offset 扫描和翻页漂移。
+
+写请求幂等由业务边界承担：上传采用租户、任务类型与 `Idempotency-Key` 唯一约束，Deep Research 审批决策带幂等键，用户/部门/ACL 配置使用 upsert；平台 Job 通过 PostgreSQL 唯一约束和事务 Outbox 保证重复请求只产生一次逻辑任务。PostgreSQL Job 适配器改为进程级有界连接池，最大 10 条连接、10 秒获取超时；API/Worker 均无进程内会话真相，因此可水平扩容。Redis Stream 将普通问答请求、Research 任务和文档入库任务分隔在不同执行池，LLM semaphore、用户/租户限流、Tool timeout、检索总预算、外部 HTTP timeout 和 LLM circuit breaker 共同形成 bulkhead 与背压边界。
+
+管理员新增 `/api/admin/platform/runtime`，可查看 Job 状态/类型分布、失败数、最老排队时长、Outbox 积压、Redis Stream lag、pending 数、吞吐计数和活跃 Worker；`/api/jobs` 可按租户、状态和 cursor 查询任务。现有 `online_load_test.ps1` 继续作为 10/50/100 并发容量门禁，报告按层级记录成功率、吞吐、P50/P95/P99、HTTP 错误和 trace_id。权限相关结果不建立跨用户正文缓存；所有检索仍在候选产生阶段注入用户、租户和 ACL 白名单，因此扩容与缓存不会复用越权结果。
+
+#### 阶段 B4：可观测性与生产运维闭环（2—3 周）
+
+- OpenTelemetry 打通 API、队列、Worker、Tool、Retriever 与 LLM。
+- 建立 SLO、告警、成本、死信、索引和同步状态看板。
+- 完成备份恢复、密钥轮换、数据删除、灾难恢复和故障注入演练。
+- 管理后台增加运行治理入口和审计检索。
+
+验收：任一失败可由 trace 定位到故障域；真实恢复演练满足 RPO/RTO；密钥不出现在仓库、镜像和普通日志；告警能区分模型、检索、权限、数据与基础设施故障。
+
+2026-09-22 阶段 B4 已完成第一版生产运维闭环。观测中间件为每个请求生成或透传 request/trace ID，写入 ContextVar、访问响应、平台 Job 与日志上下文；Worker 执行 Job 时恢复原始 trace。配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 后，API 通过 OTLP/HTTP 导出 OpenTelemetry span；未配置或 Collector 不可用时不阻塞业务。`/metrics` 输出 Prometheus 文本格式的接口请求量、状态码和耗时汇总，可通过 `METRICS_TOKEN` 保护；`/live` 只判断进程存活，原 `/ready` 保持模型冷启动兼容契约，管理员 `/api/admin/health/dependencies` 在短超时内分别检查 PostgreSQL、Redis、Milvus 和 MinIO，故障只暴露组件类别而不泄露连接串或凭据。
+
+备份恢复脚本 `deploy/backup_backend.ps1` 将 PostgreSQL 逻辑备份和命名 Docker Volume 中的 MinIO 对象归档到 D 盘时间戳目录，并生成 manifest；`deploy/restore_backend.ps1` 必须显式传入 `-ConfirmRestore` 才会恢复数据库与对象，恢复后要求重启 Worker 并执行生产检查。`deploy/backend_fault_drill.ps1` 默认 dry-run，只有 `-Execute` 才会重启一个 Platform Worker，并验证 API 在单 Worker 故障期间仍保持可用。文档删除继续通过 tombstone 和异步清理覆盖 PostgreSQL ACL/版本、MinIO、Milvus、Document JSON 与 BM25，满足可审计删除传播。
+
+生产告警建议直接基于本次暴露的指标配置四类规则：API 5xx/429 与 P95（服务域）、队列 lag/最老排队时间/失败 Job（任务域）、依赖探针（基础设施域）、在线评测的 Recall/引用完整度/权限越权数（模型与数据域）。密钥仅从本地 env 或部署平台 Secret 注入；普通日志、错误响应、运行指标和管理接口均不返回 token、密码、原始 Job payload、checkpoint 或未授权文档正文。
+
+本阶段在线验收还定位并修复了一个分布式身份透传缺陷：Deep Research 在 API 进程中以管理员创建任务后，Worker 曾固定按 analyst 身份执行，造成管理员可见文档在异步检索时被误过滤。现在任务只保存由服务端 JWT 上下文写入的 requester roles，Worker 恢复该身份后，SearchTool 仍调用 PostgreSQL 权限表实时计算租户白名单；客户端不能在请求体伪造该字段。这样 API 与 Worker 的权限语义一致，同时继续在 BM25/Milvus 候选生成前完成过滤。
+
+Deep Research 的 ReAct 子任务还增加模型故障降级：规划模型或任务模型发生鉴权、限流、超时和熔断错误时，不再直接把整个研究任务标记失败，而是落入有界的 `search_documents` 确定性检索；报告模型原有的模板降级继续生效。降级不会绕过权限，也不会扩大搜索预算，事件与 tool trace 会标记 fallback，保证模型端点短时异常时仍能交付带证据的基础报告。
+
+最终验收结果：Agent 单元回归 379/379 通过，另有 1 项仅因 Windows 本机环境未安装 psycopg 而跳过，其对应的真实容器 PostgreSQL 集成测试 2/2 通过；生产端到端测试 12/12 通过，覆盖 Web/Agent、JWT、权限隔离、异步附件入库、平台 Job 和 Deep Research 四格式导出；深度健康检查确认 PostgreSQL、Redis、Milvus、MinIO 四项全部 ready，平台运行接口观测到 2 个活跃 Worker。报告为 `deploy/test-reports/production-e2e-20260922-212656.{json,html}`。
+
+模型更新后的真实在线复验：主问答、查询准备、快速答案、完整性检查以及 Deep Research 已统一切换到 `deepseek-v4.1-flash`。最小模型调用成功返回 `OK`；完整生产端到端测试 16/16 通过，包含 BM25、向量、混合检索、主动 Deep Research、异步入库、权限隔离和四格式导出。基准知识库问答使用明确授权的管理员测试身份，普通用户无 ACL 时仍保持 fail-closed，避免把正确的权限拒绝误判为检索失败。报告为 `deploy/test-reports/production-e2e-20260922-221327.{json,html}`。
+
+### 25.10 B3/B4 升级后的生产运行流程
+
+```text
+浏览器 / API Client
+  -> JWT 鉴权与租户身份恢复
+  -> Request ID / Trace ID 生成或透传
+  -> 用户级、租户级限流与并发舱壁
+  -> /api/v1 版本化业务接口
+       |-- 普通问答：Agent Loop -> Tool -> ACL 白名单 -> BM25/Milvus -> LLM
+       |-- Deep Research：持久化 Job -> Redis Stream -> Research Worker -> 审批/续跑
+       `-- 文档上传：MinIO -> PostgreSQL Job/Outbox -> Platform Worker -> 索引原子激活
+  -> 统一错误契约或带引用的业务响应
+  -> X-Request-ID / X-Trace-ID / X-API-Version
+
+运行控制面
+  |-- PostgreSQL：用户、ACL、会话、记忆、Job、Outbox、事件和版本真相
+  |-- Redis：限流租约、Research/Platform 独立队列、Worker 心跳
+  |-- /metrics：请求量、状态码与接口耗时
+  |-- /live：进程存活
+  |-- /ready：检索与意图模型冷启动状态
+  |-- /api/admin/health/dependencies：PostgreSQL/Redis/Milvus/MinIO 深度探针
+  `-- /api/admin/platform/runtime：积压、失败、lag、最老任务和活跃 Worker
+
+运维闭环
+  -> Prometheus 指标 / 可选 OTLP Trace
+  -> 错误按 request_id 定位 API、队列、Worker、检索或模型故障域
+  -> PostgreSQL + MinIO 定时备份
+  -> 显式确认后恢复
+  -> 单 Worker 故障演练与 API 可用性检查
+```
+
+普通在线请求不把会话状态保存在 API 进程全局变量中，因而多个 API 实例可以共享 PostgreSQL、Redis 和对象存储进行水平扩容。Deep Research 与文档入库分别使用独立队列和 Worker 池，研究或索引高负载不会直接占满普通问答的请求协程；LLM semaphore、连接池、检索预算和工具超时继续限制单个租户或单个长任务的资源占用。
+
+所有异步任务在创建时记录 tenant、user、可信角色、trace、幂等键和任务版本。Worker 恢复身份后重新查询 PostgreSQL ACL，未授权文档不会进入 BM25/Milvus 候选；任务进度和结果通过乐观锁写回，API 重启或 Worker 重分配不会依赖旧进程内状态。模型端点失败时，Deep Research 只在原权限和搜索预算内降级为确定性检索，并在 tool trace 中记录 fallback。
+
+### 25.9 与 Agent 和多模态路线的关系
+
+后端升级不是独立于 Agent 的“传统 CRUD 工作”，而是 Agent 可靠运行的控制平面：Agent 状态需要持久化，Tool 需要身份与超时边界，RAG 需要版本化索引和删除传播，Memory 需要用户隔离，Deep Research 需要任务调度和审批一致性，多模态则需要对象存储、派生数据治理与视觉成本控制。
+
+推荐总体顺序为：先完成 B1；随后并行推进 B2 与多模态 M1；B2 稳定后推进 M2/M3；B3 与多模态性能优化同步；最后通过 B4 和 M4 收口生产治理。这样每增加一种 Agent 或多模态能力，都落在稳定的身份、数据、任务和可观测底座上，不再继续扩大“上层聪明、底层脆弱”的差距。

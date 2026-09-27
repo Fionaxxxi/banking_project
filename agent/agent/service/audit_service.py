@@ -1,6 +1,6 @@
 import logging
 import time
-from storage.chat_history_store import ChatHistoryStore
+from storage.chat_history_store import create_chat_history_store
 from agent.logger.app_logger import log_chat_result
 
 logger = logging.getLogger("agent-layer")
@@ -10,7 +10,7 @@ class AuditService:
     """Service for timing query latency, recording chat outcomes to SQLite, and logging steps."""
 
     def __init__(self) -> None:
-        self.store = ChatHistoryStore()
+        self.store = create_chat_history_store()
 
     def start_timer(self) -> float:
         """Starts timing request latency."""

@@ -52,7 +52,10 @@ class Settings(BaseModel):
     DATABASE_URL: str = os.getenv("DATABASE_URL", "")
     REDIS_URL: str = os.getenv("REDIS_URL", "")
     WEB_SEARCH_API_KEY: str = os.getenv("WEB_SEARCH_API_KEY", "")
+    RESEARCH_STORE_BACKEND: str = os.getenv("RESEARCH_STORE_BACKEND", "")
+    RESEARCH_DATABASE_URL: str = os.getenv("RESEARCH_DATABASE_URL", "")
     RESEARCH_DB_PATH: str = os.getenv("RESEARCH_DB_PATH", "")
+    RESEARCH_EXECUTION_MODE: str = os.getenv("RESEARCH_EXECUTION_MODE", "local")
     RESEARCH_LEASE_SECONDS: int = Field(default_factory=lambda: _env_int("RESEARCH_LEASE_SECONDS", 120), ge=30)
     RESEARCH_APPROVAL_SCAN_SECONDS: int = Field(default_factory=lambda: _env_int("RESEARCH_APPROVAL_SCAN_SECONDS", 15), ge=5)
 
@@ -160,6 +163,8 @@ class Settings(BaseModel):
     REQUEST_LEASE_TTL_SECONDS: int = Field(default_factory=lambda: _env_int("REQUEST_LEASE_TTL_SECONDS", 300), ge=30)
     TRAFFIC_LOCAL_FALLBACK: bool = _env_bool("TRAFFIC_LOCAL_FALLBACK", True)
     TRAFFIC_REDIS_PREFIX: str = os.getenv("TRAFFIC_REDIS_PREFIX", "bank-agent:traffic")
+    METRICS_TOKEN: str = os.getenv("METRICS_TOKEN", "")
+    DEPENDENCY_HEALTH_TIMEOUT_SECONDS: float = Field(default_factory=lambda: _env_float("DEPENDENCY_HEALTH_TIMEOUT_SECONDS", 2.0), ge=.2, le=10)
 
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
     LOG_FILE: Optional[str] = os.getenv("LOG_FILE")

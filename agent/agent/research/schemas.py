@@ -36,9 +36,11 @@ class ResearchRequest(BaseModel):
     require_evidence_approval: bool = False
     require_report_approval: bool = False
     requester_department_id: str = ""
+    requester_roles: list[str] = Field(default_factory=list)
     approval_timeout_seconds: int = Field(default=604800, ge=60, le=2592000)
     approval_timeout_action: str = Field(default="wait", pattern="^(wait|cancel)$")
     report_format: str = "markdown"
+    priority: int = Field(default=5, ge=0, le=9)
 
 
 class ReportSpec(BaseModel):
@@ -54,6 +56,10 @@ class ResearchTask(BaseModel):
     dependencies: list[str] = Field(default_factory=list)
     source_scope: list[str] = Field(default_factory=list)
     acceptance_criteria: list[str] = Field(default_factory=list)
+    planned_tools: list[str] = Field(default_factory=list)
+    expected_output: str = ""
+    verification_steps: list[str] = Field(default_factory=list)
+    tool_trace: list[dict] = Field(default_factory=list)
     max_searches: int = Field(default=3, ge=0)
     status: TaskStatus = TaskStatus.PENDING
     evidence_ids: list[str] = Field(default_factory=list)
@@ -146,6 +152,7 @@ class ResearchJob(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     report: str = ""
     error: str = ""
+    failure_category: str = ""
     version: int = 0
     replan_count: int = 0
     checkpoint_id: str = ""

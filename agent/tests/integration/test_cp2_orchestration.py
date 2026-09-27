@@ -231,7 +231,9 @@ def test_default_chat_uses_query_plan_policy_executor_gate_and_citation_check() 
     assert agent.last_orchestration.query_plan.standalone_query == (
         "rewritten standalone query"
     )
-    assert agent.last_orchestration.policy.candidate_tools == ("search_documents",)
+    assert agent.last_orchestration.policy.candidate_tools == (
+        "search_documents", "get_document", "search_tables", "calculate", "recall_memory"
+    )
     assert agent.last_citation_check is not None
     assert agent.last_citation_check.valid is True
     assert memory.get_messages("orchestration-session")[-1]["role"] == "assistant"

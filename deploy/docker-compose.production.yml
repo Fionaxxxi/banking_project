@@ -41,7 +41,13 @@ services:
       RERANK_PROVIDER: embedding
       HYBRID_INTENT_ROUTER_ENABLED: "true"
       INTENT_EMBEDDING_MODEL_PATH: /root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
-      LLM_MAX_CONCURRENCY: "8"
+      LLM_MODEL: deepseek-v4.1-flash
+      RESEARCH_MODEL: deepseek-v4.1-flash
+      RESEARCH_LLM_PLANNING_ENABLED: "true"
+      RESEARCH_AGENT_LOOP_ENABLED: "true"
+      RESEARCH_LLM_REPORT_ENABLED: "true"
+      RESEARCH_AGENT_MAX_STEPS: "4"
+      LLM_MAX_CONCURRENCY: "4"
       LLM_QUEUE_TIMEOUT: "120"
       LLM_SINGLEFLIGHT_ENABLED: "true"
       LLM_CIRCUIT_BREAKER_ENABLED: "true"
@@ -59,17 +65,34 @@ services:
       HF_HOME: /root/.cache/huggingface
       MILVUS_HOST: host.docker.internal
       MILVUS_PORT: "19530"
-      AUTHZ_DB_PATH: /app/data-persistence/data/authz.sqlite3
-      RESEARCH_DB_PATH: /app/data-persistence/data/research.sqlite3
+      DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      AUTHZ_STORE_BACKEND: postgres
+      CHAT_STORE_BACKEND: postgres
+      MEMORY_STORE_BACKEND: postgres
+      DOCUMENT_INGESTION_MODE: async
+      OBJECT_STORAGE_BACKEND: minio
+      OBJECT_STORAGE_ENDPOINT: object-store:9000
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-bankagent}
+      OBJECT_STORAGE_SECRET_KEY: ${REDIS_PASSWORD}
+      OBJECT_STORAGE_BUCKET: bank-agent
+      RESEARCH_STORE_BACKEND: postgres
+      RESEARCH_DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      RESEARCH_EXECUTION_MODE: distributed
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      RESEARCH_TENANT_DISPATCH_QUOTA: "5"
+      RESEARCH_CONFIGURED_WORKERS: "3"
       RESEARCH_LEASE_SECONDS: "120"
       RESEARCH_APPROVAL_SCAN_SECONDS: "15"
     volumes:
       - agent_hf_cache:/root/.cache/huggingface
       - ../data-persistence/data:/app/data-persistence/data
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-store:
+        condition: service_healthy
     ports:
       - "8000:8000"
     healthcheck:
@@ -78,6 +101,127 @@ services:
       timeout: 5s
       start_period: 120s
       retries: 5
+
+  object-store:
+    image: minio/minio:RELEASE.2025-07-23T15-54-02Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${OBJECT_STORAGE_ACCESS_KEY:-bankagent}
+      MINIO_ROOT_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - bank_agent_objects:/data
+    ports:
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  research-dispatcher:
+    image: deploy-agent
+    restart: unless-stopped
+    command: ["python", "-m", "agent.research.dispatcher"]
+    env_file:
+      - ../agent/.env
+    environment:
+      RESEARCH_STORE_BACKEND: postgres
+      RESEARCH_DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      RESEARCH_EXECUTION_MODE: distributed
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      RESEARCH_TENANT_DISPATCH_QUOTA: "5"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  research-worker:
+    image: deploy-agent
+    restart: unless-stopped
+    command: ["python", "-m", "agent.research.worker"]
+    env_file:
+      - ../agent/.env
+    environment:
+      LLM_MODEL: deepseek-v4.1-flash
+      RESEARCH_MODEL: deepseek-v4.1-flash
+      RESEARCH_AGENT_LOOP_ENABLED: "true"
+      RESEARCH_LLM_REPORT_ENABLED: "true"
+      RESEARCH_AGENT_MAX_STEPS: "4"
+      DEFAULT_RETRIEVAL_MODE: hybrid
+      RETRIEVAL_BACKEND: hybrid
+      RERANK_ENABLED: "true"
+      RERANK_PROVIDER: embedding
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_OFFLINE: "1"
+      HF_HOME: /root/.cache/huggingface
+      MILVUS_HOST: host.docker.internal
+      MILVUS_PORT: "19530"
+      DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      AUTHZ_STORE_BACKEND: postgres
+      CHAT_STORE_BACKEND: postgres
+      MEMORY_STORE_BACKEND: postgres
+      RESEARCH_STORE_BACKEND: postgres
+      RESEARCH_DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      RESEARCH_EXECUTION_MODE: distributed
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      RESEARCH_LEASE_SECONDS: "120"
+    volumes:
+      - agent_hf_cache:/root/.cache/huggingface
+      - ../data-persistence/data:/app/data-persistence/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    scale: 3
+
+  platform-dispatcher:
+    image: deploy-agent
+    restart: unless-stopped
+    command: ["python", "-m", "agent.jobs.dispatcher"]
+    env_file:
+      - ../agent/.env
+    environment:
+      DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  platform-worker:
+    image: deploy-agent
+    restart: unless-stopped
+    command: ["python", "-m", "agent.jobs.worker"]
+    env_file:
+      - ../agent/.env
+    environment:
+      DATABASE_URL: postgresql://agent_user:${POSTGRES_PASSWORD}@postgres:5432/bank_agent
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      MILVUS_HOST: host.docker.internal
+      MILVUS_PORT: "19530"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_OFFLINE: "1"
+      HF_HOME: /root/.cache/huggingface
+      OBJECT_STORAGE_BACKEND: minio
+      OBJECT_STORAGE_ENDPOINT: object-store:9000
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-bankagent}
+      OBJECT_STORAGE_SECRET_KEY: ${REDIS_PASSWORD}
+      OBJECT_STORAGE_BUCKET: bank-agent
+    volumes:
+      - agent_hf_cache:/root/.cache/huggingface
+      - ../data-persistence/data:/app/data-persistence/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      object-store:
+        condition: service_healthy
+    scale: 2
 
   web:
     build:
@@ -112,3 +256,4 @@ volumes:
   bank_agent_redis:
   agent_hf_cache:
   bank_agent_web:
+  bank_agent_objects:

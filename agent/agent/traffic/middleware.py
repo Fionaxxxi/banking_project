@@ -152,7 +152,12 @@ class TrafficGovernanceMiddleware:
         lease = await self.governor.acquire(context.tenant_id, context.user_id)
         if not lease.allowed:
             status = 503 if lease.reason == "governor_unavailable" else 429
-            body = json.dumps({"detail": "request_limited", "reason": lease.reason}, ensure_ascii=False).encode("utf-8")
+            request_id = ""
+            for key, value in scope.get("headers", []):
+                if key.lower() in {b"x-request-id", b"x-trace-id"}:
+                    request_id = value.decode("utf-8", errors="ignore")[:128]
+                    break
+            body = json.dumps({"code": "request_limited", "message": "request_limited", "detail": "request_limited", "request_id": request_id, "details": {"reason": lease.reason}, "retryable": True}, ensure_ascii=False).encode("utf-8")
             headers = [(b"content-type", b"application/json; charset=utf-8"), (b"content-length", str(len(body)).encode()), (b"retry-after", str(lease.retry_after).encode()), (b"x-ratelimit-backend", lease.backend.encode())]
             await send({"type": "http.response.start", "status": status, "headers": headers})
             await send({"type": "http.response.body", "body": body})

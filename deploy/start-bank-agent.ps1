@@ -2,32 +2,39 @@ $ErrorActionPreference = "Stop"
 
 $projectRoot = "D:\bank_agent"
 $composeFile = Join-Path $projectRoot "deploy\docker-compose.production.yml"
+$vectorComposeFile = Join-Path $projectRoot "data-persistence\docker-compose.yml"
 $frontendUrl = "http://localhost:3000"
 $readyUrl = "http://localhost:8000/ready"
 
-if (-not (Test-Path -LiteralPath $composeFile)) {
-    Write-Host "未找到项目配置：$composeFile" -ForegroundColor Red
-    Read-Host "按 Enter 键退出"
+if (-not (Test-Path -LiteralPath $composeFile) -or -not (Test-Path -LiteralPath $vectorComposeFile)) {
+    Write-Host "Compose file not found. Check deploy and data-persistence compose files." -ForegroundColor Red
+    Read-Host "Press Enter to exit"
     exit 1
 }
 
 try {
     Set-Location -LiteralPath $projectRoot
 
-    Write-Host "正在启动 Banking Knowledge Agent..." -ForegroundColor Cyan
-    docker compose -f $composeFile up -d --no-build
+    Write-Host "Starting Banking Knowledge Agent..." -ForegroundColor Cyan
+    docker compose -f $vectorComposeFile up -d
     if ($LASTEXITCODE -ne 0) {
-        throw "Docker Compose 启动失败，请确认 Docker Desktop 已启动。"
+        throw "Milvus Compose failed. Make sure Docker Desktop is running."
     }
 
-    Write-Host "正在等待 Agent 服务就绪..." -ForegroundColor Yellow
+    docker compose -f $composeFile up -d --no-build
+    if ($LASTEXITCODE -ne 0) {
+        throw "Docker Compose failed. Make sure Docker Desktop is running."
+    }
+
+    Write-Host "Waiting for Milvus and the Agent service..." -ForegroundColor Yellow
     $deadline = (Get-Date).AddMinutes(3)
 
     do {
         try {
+            $milvusReady = Test-NetConnection -ComputerName "127.0.0.1" -Port 19530 -InformationLevel Quiet -WarningAction SilentlyContinue
             $ready = Invoke-RestMethod -Uri $readyUrl -TimeoutSec 5
-            if ($ready.status -eq "ready") {
-                Write-Host "项目启动成功，正在打开前端页面。" -ForegroundColor Green
+            if ($milvusReady -and $ready.status -eq "ready" -and $ready.retrieval_ready) {
+                Write-Host "Project is ready. Opening the web application." -ForegroundColor Green
                 Start-Process $frontendUrl
                 exit 0
             }
@@ -38,14 +45,14 @@ try {
         Start-Sleep -Seconds 3
     } while ((Get-Date) -lt $deadline)
 
-    Write-Host "服务在 3 分钟内未就绪，下面显示 Agent 最近日志：" -ForegroundColor Red
+    Write-Host "The Agent did not become ready within 3 minutes. Recent logs:" -ForegroundColor Red
     docker compose -f $composeFile logs --tail=100 agent
-    Read-Host "按 Enter 键退出"
+    Read-Host "Press Enter to exit"
     exit 1
 }
 catch {
-    Write-Host "启动失败：$($_.Exception.Message)" -ForegroundColor Red
-    Write-Host "请确认 Docker Desktop 已启动，然后重新运行本脚本。" -ForegroundColor Yellow
-    Read-Host "按 Enter 键退出"
+    Write-Host "Startup failed: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Make sure Docker Desktop is running, then run this script again." -ForegroundColor Yellow
+    Read-Host "Press Enter to exit"
     exit 1
 }

@@ -314,18 +314,18 @@ async function handleDeleteTopic(topic: any) {
 </script>
 
 <template>
-  <div class="flex-1 flex flex-col min-w-0 bg-zinc-950 p-6 md:p-10 overflow-y-auto">
+  <div class="flex-1 flex flex-col min-w-0 bg-default p-6 md:p-8 overflow-y-auto">
     <!-- Header -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-800/80">
       <div>
         <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold">
+          <div class="w-8 h-8 rounded-lg border border-default text-muted flex items-center justify-center font-semibold">
             <UIcon
               name="i-heroicons-squares-2x2"
               class="w-5 h-5"
             />
           </div>
-          <h1 class="text-2xl font-bold text-zinc-100 tracking-tight">
+          <h1 class="text-2xl font-semibold text-highlighted tracking-tight">
             Topics
           </h1>
         </div>
@@ -366,7 +366,7 @@ async function handleDeleteTopic(topic: any) {
     <!-- Empty State -->
     <div
       v-else-if="!filteredTopics.length"
-      class="py-20 text-center space-y-3 bg-zinc-900/40 rounded-2xl border border-zinc-800/80 my-8"
+      class="py-20 text-center space-y-3 border border-dashed border-default my-8"
     >
       <UIcon
         name="i-heroicons-folder-open"
@@ -394,19 +394,19 @@ async function handleDeleteTopic(topic: any) {
       <div
         v-for="topic in filteredTopics"
         :key="topic.id"
-        class="group p-4 bg-zinc-900/80 hover:bg-zinc-900 border border-zinc-800/90 hover:border-emerald-500/40 rounded-2xl shadow-xs transition-all flex items-center justify-between gap-4"
+        class="group px-2 py-4 border-b border-default hover:bg-elevated/40 transition-colors flex items-center justify-between gap-4"
       >
         <!-- Left: Icon + Title Only -->
         <div
           class="flex items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
           @click="router.push(`/chat/${topic.mainChatId}`)"
         >
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-base shrink-0 group-hover:scale-105 transition-transform">
+          <div class="w-10 h-10 rounded-lg border border-default text-muted flex items-center justify-center font-semibold text-base shrink-0">
             {{ topic.title ? topic.title.slice(0, 1) : 'T' }}
           </div>
 
           <div class="min-w-0">
-            <h3 class="text-sm font-bold text-zinc-100 group-hover:text-emerald-400 transition-colors truncate">
+            <h3 class="text-sm font-semibold text-highlighted truncate">
               {{ topic.title }}
             </h3>
 

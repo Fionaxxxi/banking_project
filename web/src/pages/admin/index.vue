@@ -37,9 +37,7 @@ onMounted(load)
   <main class="admin-page">
     <header>
       <div>
-        <p class="eyebrow">
-          ACCESS CONTROL
-        </p><h1>权限管理后台</h1><p class="muted">
+        <h1>权限管理</h1><p class="muted">
           管理用户、部门和知识库文件可见范围。
         </p>
       </div><button @click="load">
@@ -175,5 +173,26 @@ onMounted(load)
 </template>
 
 <style scoped>
-.admin-page{max-width:1100px;margin:0 auto;padding:40px 28px;color:#242424}.admin-page header{display:flex;justify-content:space-between;align-items:flex-start}.eyebrow{font-size:12px;letter-spacing:.12em;color:#777}.muted{color:#777}.error{background:#fff1f0;color:#b42318;padding:12px;border-radius:8px}nav{display:flex;gap:8px;margin:28px 0 18px;border-bottom:1px solid #e5e5e5}button{border:1px solid #ddd;background:#fff;border-radius:8px;padding:9px 14px;cursor:pointer}button.active{background:#222;color:white}.form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}input,select{border:1px solid #ddd;border-radius:8px;padding:10px;min-width:160px}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #eee;padding:12px}.approval-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.approval-grid label{display:flex;align-items:center;gap:8px}.approval-grid input{min-width:auto}
+.admin-page{width:100%;max-width:1120px;height:100%;margin:0 auto;padding:32px 28px;overflow-y:auto;color:var(--ui-text)}
+.admin-page header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--ui-border)}
+h1{font-size:1.5rem;font-weight:600;letter-spacing:-.025em;color:var(--ui-text-highlighted)}
+h2{margin:28px 0 12px;font-size:1rem;font-weight:600;color:var(--ui-text-highlighted)}
+.muted{margin-top:5px;color:var(--ui-text-muted);font-size:.875rem}
+.error{margin:16px 0;border:1px solid color-mix(in srgb,var(--color-red-500) 28%,transparent);background:color-mix(in srgb,var(--color-red-500) 8%,transparent);color:var(--color-red-600);padding:12px 14px;border-radius:10px;font-size:.875rem}
+nav{display:flex;gap:2px;margin:20px 0 24px;border-bottom:1px solid var(--ui-border);overflow-x:auto}
+button{min-height:36px;border:1px solid var(--ui-border);background:var(--ui-bg);border-radius:8px;padding:8px 12px;color:var(--ui-text);font-size:.875rem;font-weight:500;cursor:pointer;transition:background-color .14s ease,color .14s ease,border-color .14s ease}
+button:hover{background:var(--ui-bg-elevated);color:var(--ui-text-highlighted)}
+nav button{margin-bottom:-1px;border-color:transparent;border-radius:7px 7px 0 0;background:transparent;color:var(--ui-text-muted)}
+nav button.active{border-color:var(--ui-border);border-bottom-color:var(--ui-bg);color:var(--workspace-accent)}
+.form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;padding:16px 0}
+.form button{background:var(--workspace-accent-strong);border-color:var(--workspace-accent-strong);color:#fffaf0}
+input,select{min-width:170px;min-height:38px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-bg);padding:8px 10px;color:var(--ui-text-highlighted);font-size:.875rem}
+input:focus,select:focus{border-color:var(--workspace-accent);outline:2px solid color-mix(in srgb,var(--workspace-accent) 15%,transparent);outline-offset:1px}
+table{width:100%;border-collapse:collapse;font-size:.875rem}
+th,td{text-align:left;border-bottom:1px solid var(--ui-border);padding:12px 10px}
+th{color:var(--ui-text-muted);font-size:.75rem;font-weight:500}
+.approval-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 8px}
+.approval-grid label{display:flex;align-items:center;gap:9px;border:1px solid var(--ui-border);border-radius:8px;padding:11px;font-size:.875rem}
+.approval-grid input{min-width:auto;min-height:auto}
+@media(max-width:700px){.admin-page{padding:24px 16px}.admin-page header{align-items:flex-start}.form{display:grid}.form input,.form select,.form button{width:100%}.approval-grid{grid-template-columns:1fr}table{display:block;overflow-x:auto;white-space:nowrap}}
 </style>

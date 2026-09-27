@@ -9,7 +9,7 @@ class ResearchStore:
         self.events: dict[str, list[ResearchEvent]] = {}
         self.checkpoints: dict[str, ResearchJob] = {}
 
-    def save(self, job: ResearchJob) -> ResearchJob:
+    def save(self, job: ResearchJob, *, outbox_event: str | None = None) -> ResearchJob:
         job.version += 1
         self.jobs[job.research_id] = deepcopy(job)
         return deepcopy(job)

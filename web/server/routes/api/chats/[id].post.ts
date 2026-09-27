@@ -26,6 +26,7 @@ export default defineHandler(async (event) => {
   const body = await readValidatedBody(event, z.object({
     model: z.string().optional(),
     mode: z.enum(['chat', 'deep_research']).optional(),
+    retrieval_mode: z.enum(['hybrid', 'vector', 'bm25']).optional(),
     messages: z.array(z.custom<UIMessage>())
   }).parse)
 
@@ -77,6 +78,7 @@ export default defineHandler(async (event) => {
       // Propagate the persisted assistant ID before any content chunks.
       // Otherwise the browser creates a temporary ID until the page reloads.
       writer.write({ type: 'start', messageId: assistantMessageId })
+      let requestSucceeded = false
       try {
         console.log("[DEBUG queryText]", queryText)
 
@@ -107,6 +109,7 @@ export default defineHandler(async (event) => {
         const agentHeaders = await createAgentHeaders(event)
         let agentData: any
         if (body.mode === 'deep_research') {
+          writer.write({ type: 'data-agent-stage', data: { stage: 'understanding', detail: '正在拆解研究目标并规划依赖、工具与证据标准。' } })
           const created = await fetch(`${agentBase}/api/research/jobs`, {
             method: 'POST', headers: agentHeaders,
             body: JSON.stringify({ query: queryText, source_scope: ['local'], require_approval: true, require_evidence_approval: true, require_report_approval: true }),
@@ -114,6 +117,7 @@ export default defineHandler(async (event) => {
           })
           if (!created.ok) throw new Error(`Failed to create research job: ${created.statusText}`)
           const job: any = await created.json()
+          writer.write({ type: 'data-agent-stage', data: { stage: 'awaiting_approval', detail: '研究计划已生成，等待用户审批后执行检索与工具调用。' } })
           writer.write({
             type: 'data-research-approval',
             data: {
@@ -133,6 +137,7 @@ export default defineHandler(async (event) => {
             retrieval_metrics: { requested_top_k: 0, accepted_count: 0, cited_count: 0, hit_rate: 0, citation_utilization: 0, retrieval_mode: 'research' }
           }
         } else {
+          writer.write({ type: 'data-agent-stage', data: { stage: 'retrieving', detail: '正在执行权限过滤、混合检索与工具调用。' } })
           const agentRes = await fetch(agentUrl, {
           method: "POST",
           headers: agentHeaders,
@@ -141,7 +146,7 @@ export default defineHandler(async (event) => {
             mode: body.mode || 'chat',
             session_id: id,
             top_k: 5,
-            retrieval_mode: "hybrid",
+            retrieval_mode: body.retrieval_mode || "hybrid",
             topic_id: chat.topicId || undefined,
             weight_mode: topicInfo?.weightMode || "auto",
             soul_content: topicInfo?.soulContent || undefined,
@@ -155,6 +160,7 @@ export default defineHandler(async (event) => {
 
           if (!agentRes.ok) throw new Error(`Failed to contact Agent Layer: ${agentRes.statusText}`)
           agentData = await agentRes.json()
+          writer.write({ type: 'data-agent-stage', data: { stage: 'evidence', detail: '正在检查证据覆盖、来源与引用可追溯性。' } })
         }
 
         recordAiCall(Date.now() - aiCallStart)
@@ -188,10 +194,11 @@ export default defineHandler(async (event) => {
         }
 
         const rawAnswer = agentData.answer || agentData.message || ""
+        writer.write({ type: 'data-agent-stage', data: { stage: 'generating', detail: '证据检查完成，正在组织最终回答。' } })
         const citationsList: any[] = agentData.citations || []
         writer.write({
           type: 'data-retrieval-metrics',
-          data: agentData.retrieval_metrics || { requested_top_k: 5, accepted_count: citationsList.length, cited_count: citationsList.length, hit_rate: Math.min(citationsList.length, 5) / 5, citation_utilization: citationsList.length ? 1 : 0, retrieval_mode: 'hybrid' }
+          data: agentData.retrieval_metrics || { requested_top_k: 5, accepted_count: citationsList.length, cited_count: citationsList.length, hit_rate: Math.min(citationsList.length, 5) / 5, citation_utilization: citationsList.length ? 1 : 0, retrieval_mode: body.retrieval_mode || 'hybrid' }
         })
 
         // If chat belongs to a topic, accumulate citations into topic_documents pool & update anti-echo-chamber counter
@@ -320,6 +327,7 @@ export default defineHandler(async (event) => {
           type: 'text-end',
           id: responseId
         })
+        requestSucceeded = true
 
       } catch (err: any) {
         console.error('[web-post] error in agent call:', err)
@@ -338,6 +346,9 @@ export default defineHandler(async (event) => {
           id: responseId
         })
       } finally {
+        writer.write({ type: 'data-agent-stage', data: requestSucceeded
+          ? { stage: 'completed', detail: '回答、引用与检索指标已生成。' }
+          : { stage: 'failed', detail: 'Agent 执行失败，请查看错误信息后重试。' } })
         writer.write({ type: 'finish', finishReason: 'stop' })
       }
     },

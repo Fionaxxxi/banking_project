@@ -1,5 +1,7 @@
 from __future__ import annotations
 import asyncio
+import json
+import logging
 import os
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
@@ -11,6 +13,10 @@ from .scheduler import DagScheduler
 from agent.evidence.store import EvidenceStore
 from agent.evidence.store import ResearchEvidence
 from agent.webresearch import WebResearchClient
+from .governance import classify_failure
+
+
+logger = logging.getLogger(__name__)
 
 
 class ResearchApplication:
@@ -32,7 +38,7 @@ class ResearchApplication:
         rid = f"research-{uuid4().hex[:12]}"
         job = ResearchJob(research_id=rid, request=request, status=ResearchStatus.PLANNING)
         job.plan = self.planner.create(rid, request.query, request.source_scope)
-        job.approved_source_scope = list(request.source_scope)
+        job.approved_source_scope = list(job.plan.source_scope)
         job.budget_usage.approved_searches = job.plan.max_total_searches
         errors = self.validator.validate(job.plan)
         if errors: job.status = ResearchStatus.FAILED; job.error = ";".join(errors)
@@ -97,7 +103,7 @@ class ResearchApplication:
         if job.plan.version != expected_version: raise ValueError("plan_version_conflict")
         before = job.plan.version
         objective = (query or job.plan.objective).strip()
-        new_plan = self.planner.create(research_id, objective, job.plan.source_scope)
+        new_plan = self.planner.create(research_id, objective, job.plan.source_scope, guidance=comment)
         new_plan.version = before + 1
         errors = self.validator.validate(new_plan)
         if errors: raise ValueError(";".join(errors))
@@ -184,7 +190,7 @@ class ResearchApplication:
         raise ValueError("unsupported approval decision")
 
     def start(self, research_id: str) -> ResearchJob:
-        """Start a job in the current API event loop and return immediately."""
+        """Queue a job externally in production, or run in-process for local development."""
         job = self._required(research_id)
         existing = self._tasks.get(research_id)
         if existing and not existing.done():
@@ -192,8 +198,11 @@ class ResearchApplication:
         if job.status not in {ResearchStatus.READY, ResearchStatus.RESEARCHING}:
             raise ValueError("job is not ready")
         job.run_generation += 1
-        self.store.save(job)
+        distributed = os.getenv("RESEARCH_EXECUTION_MODE", "local").strip().lower() == "distributed"
+        self.store.save(job, outbox_event="research_job_ready" if distributed else None)
         self.store.emit(ResearchEvent(event="job_queued", research_id=research_id, status=job.status))
+        if distributed:
+            return job
         task = asyncio.create_task(self._run_with_lease(research_id), name=f"research:{research_id}")
         self._tasks[research_id] = task
         task.add_done_callback(lambda _task: self._tasks.pop(research_id, None))
@@ -289,10 +298,10 @@ class ResearchApplication:
                     return job
                 job.execution_phase = "synthesis"
             job.status = ResearchStatus.SYNTHESIZING
-            job.draft_report = self._write_report(job)
+            job.draft_report = await asyncio.to_thread(self._write_report, job)
             job.report_version += 1
             job.status = ResearchStatus.VERIFYING
-            if not job.evidence_ids and any(task.critical for task in job.plan.tasks): raise ValueError("insufficient_evidence")
+            if not job.continue_with_gaps and not job.evidence_ids and any(task.critical for task in job.plan.tasks): raise ValueError("insufficient_evidence")
             if job.request.require_report_approval:
                 job.execution_phase = "final_approval"
                 self._request_approval(job, ApprovalStage.FINAL_REPORT)
@@ -306,9 +315,18 @@ class ResearchApplication:
             job.status = ResearchStatus.CANCELLED; self.store.save(job)
             self.store.emit(ResearchEvent(event="job_cancelled", research_id=research_id, status=job.status))
             return job
-        except Exception as exc: job.status = ResearchStatus.FAILED; job.error = str(exc); self.store.save(job); self.store.emit(ResearchEvent(event="job_failed", research_id=research_id, status=job.status, message=str(exc))); return job
+        except Exception as exc:
+            job.status = ResearchStatus.FAILED
+            job.error = str(exc)
+            job.failure_category = classify_failure(exc)
+            self.store.save(job)
+            self.store.emit(ResearchEvent(event="job_failed", research_id=research_id, status=job.status, message=str(exc), data={"failure_category": job.failure_category}))
+            return job
 
     async def _default_worker(self, job, task):
+        if os.getenv("RESEARCH_AGENT_LOOP_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+            from .agent_loop import ResearchTaskAgent
+            return await ResearchTaskAgent(self.evidence_store).run(job, task)
         if any(str(scope).lower() in {"web", "internet", "web_research"} for scope in job.request.source_scope):
             return await self._web_worker(job, task)
         from toolset.tool_layer.registry import ToolRegistry
@@ -345,14 +363,142 @@ class ResearchApplication:
         return evidence_ids
 
     def _write_report(self, job):
-        lines = [f"# {job.plan.report_spec.title}", "", f"研究目标：{job.plan.objective}", "", "## 子任务"]
+        if os.getenv("RESEARCH_LLM_REPORT_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"} and job.evidence_ids:
+            try:
+                return self._write_report_with_llm(job)
+            except Exception as exc:
+                logger.warning("[RESEARCH_REPORT] mode=deterministic_fallback error=%s", exc.__class__.__name__)
+        return self._write_report_fallback(job)
+
+    def _write_report_with_llm(self, job):
+        from agent.llm.llm_client import LLMClient
+
+        evidence = []
+        evidence_chars = 0
+        for evidence_id in job.evidence_ids[:80]:
+            item = self._get_evidence(job, evidence_id)
+            if item:
+                excerpt = " ".join(item.excerpt.split())[:1800]
+                if evidence_chars + len(excerpt) > 48000:
+                    break
+                evidence.append({
+                    "evidence_id": evidence_id,
+                    "task_id": item.task_id,
+                    "title": item.title,
+                    "source": item.canonical_uri,
+                    "source_type": item.source_type,
+                    "excerpt": excerpt,
+                })
+                evidence_chars += len(excerpt)
+        payload = {
+            "title": job.plan.report_spec.title,
+            "objective": job.plan.objective,
+            "required_sections": job.plan.report_spec.sections,
+            "tasks": [task.model_dump(mode="json") for task in job.plan.tasks],
+            "evidence": evidence,
+            "evidence_review": job.evidence_review.model_dump(mode="json") if job.evidence_review else None,
+            "continue_with_gaps": job.continue_with_gaps,
+        }
+        messages = [
+            {"role": "system", "content": (
+                "你是金融研究报告撰写人。根据给定研究计划和证据写一份专业、完整、可供业务决策使用的中文 Markdown 报告。"
+                "必须包含：标题、执行摘要、研究范围与方法、核心发现、适用时的对比表、风险与局限、结论、参考资料。"
+                "每个事实或数值后使用 `[证据 evidence_id]` 引用，且只能使用输入中的 evidence_id。"
+                "区分原始文档证据与 derived 工具结果；不得把模型推断写成事实，不得隐藏证据缺口或冲突。"
+                "避免逐条复述检索片段，要综合归纳、对称比较并明确回答研究目标。只输出报告正文。"
+            )},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ]
+        model = os.getenv("RESEARCH_MODEL", "").strip() or None
+        response = LLMClient(model=model, enable_thinking=False).chat(messages, max_tokens=4000, temperature=0.1)
+        report = str(response.get("content") or "").strip()
+        if report.startswith("```"):
+            report = "\n".join(report.splitlines()[1:-1]).strip()
+        if len(report) < 500 or "##" not in report:
+            raise ValueError("llm_report_too_short")
+        cited = set()
+        for marker in report.split("[证据 ")[1:]:
+            cited.add(marker.split("]", 1)[0].strip())
+        allowed = {row["evidence_id"] for row in evidence}
+        if cited - allowed:
+            raise ValueError("llm_report_contains_unknown_citation")
+        return report
+
+    def _write_report_fallback(self, job):
+        evidence_rows = []
         for task in job.plan.tasks:
-            lines.append(f"- {task.question}：{task.status.value}，证据 {len(task.evidence_ids)} 条")
             for evidence_id in task.evidence_ids:
                 evidence = self._get_evidence(job, evidence_id)
                 if evidence:
-                    excerpt = " ".join(evidence.excerpt.split())[:300]
-                    lines.append(f"  - [证据 {evidence.evidence_id}] {excerpt}（来源：{evidence.canonical_uri}）")
+                    evidence_rows.append((task, evidence))
+
+        completed = sum(task.status == TaskStatus.SUCCEEDED for task in job.plan.tasks)
+        source_count = len({evidence.canonical_uri for _, evidence in evidence_rows})
+        approved_budget = job.budget_usage.approved_searches or job.plan.max_total_searches
+        lines = [
+            f"# {job.plan.report_spec.title or '研究报告'}", "",
+            f"> 研究目标：{job.plan.objective}", "",
+            "## 执行摘要", "",
+            f"本次研究执行了 {len(job.plan.tasks)} 个研究步骤，完成 {completed} 个，纳入 {len(evidence_rows)} 条可追溯证据，覆盖 {source_count} 个独立来源。",
+            "结论仅基于当前用户有权访问且通过证据检查的材料；证据不足或口径冲突之处不作推断。", "",
+            "## 研究范围与方法", "",
+            f"- **知识来源**：{'、'.join(job.plan.source_scope) or '本地知识库'}",
+            f"- **检索预算**：已使用 {job.budget_usage.consumed_searches}/{approved_budget} 次",
+            f"- **执行策略**：最多 {job.plan.max_parallel_tasks} 个任务并行，依次完成检索、结构化抽取、对比和证据核验",
+            "- **可信约束**：关键事实必须能够定位到原始文档或来源地址", "",
+            "## 核心发现", "",
+        ]
+        if not evidence_rows:
+            lines.extend(["当前授权范围内没有足以形成事实结论的证据。", ""])
+        for index, task in enumerate(job.plan.tasks, 1):
+            lines.extend([f"### {index}. {task.purpose or task.question}", "", f"**研究问题：** {task.question}", ""])
+            task_evidence = [evidence for row_task, evidence in evidence_rows if row_task.task_id == task.task_id]
+            if task_evidence:
+                for evidence in task_evidence:
+                    excerpt = " ".join(evidence.excerpt.split())[:600]
+                    lines.append(f"- [证据 {evidence.evidence_id}] {excerpt}（来源：{evidence.canonical_uri}）")
+            else:
+                lines.append("- 本步骤未获得可纳入报告的证据，暂不形成确定性结论。")
+            lines.extend(["", f"**阶段产物：** {task.expected_output or '带引用的研究结论'}", ""])
+
+        lines.extend(["## 对比与结构化分析", "", "| 研究步骤 | 状态 | 证据数 | 预期产物 |", "| --- | --- | ---: | --- |"])
+        for task in job.plan.tasks:
+            question = task.question.replace("|", "/")
+            output = (task.expected_output or "—").replace("|", "/")
+            lines.append(f"| {question} | {task.status.value} | {len(task.evidence_ids)} | {output} |")
+
+        review = job.evidence_review
+        lines.extend(["", "## 证据质量检查", ""])
+        if review:
+            lines.extend([
+                f"- 纳入证据：{review.included_count}/{review.total_count} 条",
+                f"- 已覆盖任务：{len(review.covered_task_ids)}/{len(job.plan.tasks)} 个",
+                f"- 未覆盖任务：{'、'.join(review.missing_task_ids) or '无'}",
+                f"- 待解释冲突：{len(review.conflicts)} 项",
+            ])
+        else:
+            lines.append("- 报告生成时未产生独立证据审查摘要。")
+
+        lines.extend(["", "## 局限性与风险", ""])
+        missing = review.missing_task_ids if review else [task.task_id for task in job.plan.tasks if not task.evidence_ids]
+        if missing:
+            lines.append(f"- 以下步骤证据覆盖不足：{'、'.join(missing)}。相关内容不应被视为确定性结论。")
+        if job.continue_with_gaps:
+            lines.append("- 本次研究由审批人选择在证据存在缺口的情况下继续生成。")
+        if not missing and not job.continue_with_gaps:
+            lines.append("- 未发现阻断报告生成的证据缺口；仍需结合材料发布日期和业务口径使用结论。")
+
+        lines.extend(["", "## 参考资料", ""])
+        seen = set()
+        for _, evidence in evidence_rows:
+            signature = (evidence.canonical_uri, evidence.title)
+            if signature in seen:
+                continue
+            seen.add(signature)
+            label = evidence.title or evidence.canonical_uri
+            lines.append(f"- [{label}]({evidence.canonical_uri})")
+        if not seen:
+            lines.append("- 暂无可列示的参考资料。")
         return "\n".join(lines)
 
     def list_evidence(self, job: ResearchJob) -> list[ResearchEvidence]:
@@ -396,6 +542,19 @@ class ResearchApplication:
     def _exclude_evidence(self, job: ResearchJob, evidence_ids: list[str]) -> None:
         requested = set(evidence_ids)
         allowed = requested & set(job.evidence_ids)
+        # A worker can surface the same source excerpt for several dependent
+        # tasks. Excluding one visible evidence item must exclude equivalent
+        # duplicates as well, otherwise rejected content can re-enter the report.
+        rejected_signatures = {
+            (item.canonical_uri, item.excerpt.strip())
+            for evidence_id in allowed
+            if (item := self._get_evidence(job, evidence_id)) is not None
+        }
+        allowed.update(
+            evidence_id for evidence_id in job.evidence_ids
+            if (item := self._get_evidence(job, evidence_id)) is not None
+            and (item.canonical_uri, item.excerpt.strip()) in rejected_signatures
+        )
         job.excluded_evidence_ids = sorted(set(job.excluded_evidence_ids) | allowed)
         for task in job.plan.tasks:
             task.evidence_ids = [eid for eid in task.evidence_ids if eid not in allowed]
@@ -571,10 +730,17 @@ class ResearchApplication:
 
 
 def _default_store():
+    backend = os.getenv("RESEARCH_STORE_BACKEND", "").strip().lower()
+    database_url = os.getenv("RESEARCH_DATABASE_URL", "").strip()
+    if backend == "postgres" or database_url:
+        if not database_url:
+            raise RuntimeError("RESEARCH_DATABASE_URL is required when RESEARCH_STORE_BACKEND=postgres")
+        from .production import PostgresResearchStore
+        return PostgresResearchStore(database_url)
     path = os.getenv("RESEARCH_DB_PATH", "").strip()
-    if path:
+    if backend == "sqlite" or path:
         from .persistence import SQLiteResearchStore
-        return SQLiteResearchStore(path)
+        return SQLiteResearchStore(path or "data-persistence/data/research.sqlite3")
     return ResearchStore()
 
 _default_application = ResearchApplication(store=_default_store())

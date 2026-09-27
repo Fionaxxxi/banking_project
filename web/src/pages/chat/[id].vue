@@ -21,13 +21,13 @@ import TopicDocumentPool from '../../components/chat/TopicDocumentPool.vue'
 import DocumentModal from '../../components/chat/DocumentModal.vue'
 import SoulModal from '../../components/chat/SoulModal.vue'
 import SuggestionModal from '../../components/chat/SuggestionModal.vue'
-import WeightModeSelect from '../../components/chat/WeightModeSelect.vue'
+import AnswerModeSwitch from '../../components/chat/AnswerModeSwitch.vue'
+import RetrievalModeSelect from '../../components/chat/RetrievalModeSelect.vue'
 import type { Vote } from '../../../server/utils/drizzle'
 
 const route = useRoute<'/chat/[id]'>()
 const router = useRouter()
 const toast = useToast()
-const currentWeightMode = ref<'deeper' | 'auto' | 'wider'>('auto')
 const { model } = useModels()
 const { fetchChats, chats } = useChats()
 const { csrf, headerName } = useCsrf()
@@ -67,9 +67,9 @@ const input = ref('')
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
-  let timeGreeting = 'Good evening'
-  if (hour < 12) timeGreeting = 'Good morning'
-  else if (hour < 18) timeGreeting = 'Good afternoon'
+  let timeGreeting = '晚上好'
+  if (hour < 12) timeGreeting = '早上好'
+  else if (hour < 18) timeGreeting = '下午好'
   return timeGreeting
 })
 
@@ -79,7 +79,16 @@ const visibleMessages = computed(() => {
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const deepResearchMode = ref(route.query.mode === 'deep_research')
+const answerMode = computed<'chat' | 'deep_research'>({
+  get: () => deepResearchMode.value ? 'deep_research' : 'chat',
+  set: value => { deepResearchMode.value = value === 'deep_research' },
+})
+const retrievalMode = ref<'hybrid' | 'vector' | 'bm25'>(
+  route.query.retrieval === 'vector' || route.query.retrieval === 'bm25' ? route.query.retrieval : 'hybrid',
+)
 const pendingUploadVisibility = ref<'users' | 'departments' | 'all'>('users')
+const agentStage = ref('completed')
+const agentDetail = ref('最近一次回答已完成，可展开查看执行链路。')
 
 function triggerFileUpload(visibility: 'users' | 'departments' | 'all' = 'users') {
   pendingUploadVisibility.value = visibility
@@ -122,11 +131,6 @@ const plusMenuItems = computed(() => [[
     label: '上传附件（全员）',
     icon: 'i-lucide-building-2',
     onSelect: () => triggerFileUpload('all')
-  },
-  {
-    label: deepResearchMode.value ? 'Deep Research: ON' : 'Deep Research',
-    icon: 'i-lucide-telescope',
-    onSelect: () => { deepResearchMode.value = !deepResearchMode.value }
   }
 ]])
 
@@ -137,9 +141,14 @@ const chat = new Chat({
   transport: new DefaultChatTransport({
     api: `/api/chats/${data?.id}`,
     headers: { [headerName]: csrf() },
-    body: { model: model.value, mode: deepResearchMode.value ? 'deep_research' : 'chat' },
+    body: { model: model.value, mode: answerMode.value, retrieval_mode: retrievalMode.value },
   }),
   onData: (dataPart) => {
+    if (dataPart.type === 'data-agent-stage') {
+      const payload = (dataPart as any).data || {}
+      agentStage.value = payload.stage || agentStage.value
+      agentDetail.value = payload.detail || ''
+    }
     if (dataPart.type === 'data-chat-title') {
       fetchChats()
     }
@@ -165,7 +174,9 @@ const chat = new Chat({
 function handleSubmit(e: Event) {
   e.preventDefault()
   if (input.value.trim()) {
-    chat.sendMessage({ text: input.value }, { body: { model: model.value, mode: deepResearchMode.value ? 'deep_research' : 'chat' } })
+    agentStage.value = 'understanding'
+    agentDetail.value = '正在识别问题意图、模式与可用知识范围。'
+    chat.sendMessage({ text: input.value }, { body: { model: model.value, mode: answerMode.value, retrieval_mode: retrievalMode.value } })
     input.value = ''
   }
 }
@@ -345,25 +356,6 @@ function openSelectionDrawer() {
 
 
 
-async function handleUpdateWeightMode(mode: 'deeper' | 'auto' | 'wider') {
-  if (!topic.value?.id) return
-  try {
-    const updated: any = await $fetch(`/api/topics/${topic.value.id}`, {
-      method: 'PATCH',
-      headers: { [headerName]: csrf() },
-      body: { weightMode: mode }
-    })
-    topic.value = updated
-    toast.add({
-      title: '检索加权模式已切换',
-      description: `当前模式: ${mode.toUpperCase()}`,
-      color: 'success'
-    })
-  } catch (err: any) {
-    toast.add({ description: err.message, color: 'error' })
-  }
-}
-
 async function handleSaveSoul(newSoul: string) {
   if (!topic.value?.id) return
   try {
@@ -447,7 +439,7 @@ onMounted(() => {
   >
     <template #header>
       <div class="flex flex-col w-full">
-        <Navbar>
+      <Navbar :agent-mode="answerMode" :agent-stage="agentStage" :agent-detail="agentDetail">
           <template #title>
             <ChatTitle
               :chat-id="data!.id"
@@ -474,21 +466,23 @@ onMounted(() => {
           <!-- Empty Chat / Branch New Chat Landing View -->
           <UContainer
             v-if="!visibleMessages.length"
-            class="flex-1 flex flex-col justify-center gap-4 sm:gap-6 py-8 min-h-[75vh]"
+            class="home-workspace min-h-[75vh]"
           >
-            <h1 class="text-3xl sm:text-4xl text-highlighted font-bold">
-              {{ greeting }}
-            </h1>
+            <div class="home-intro">
+              <div class="home-mark" aria-hidden="true"><UIcon name="i-lucide-landmark" /></div>
+              <h1>{{ greeting }}</h1>
+              <p>继续提问，或切换 Deep Research 完成复杂研究。</p>
+            </div>
 
             <UChatPrompt
               v-if="isOwner"
               v-model="input"
               :error="chat.error"
               :status="chat.status === 'streaming' ? 'streaming' : 'ready'"
-              placeholder="Ask me anything..."
-              variant="subtle"
-              class="rounded-2xl shadow-lg"
-              :ui="{ base: 'px-1.5' }"
+              :placeholder="answerMode === 'deep_research' ? '描述研究目标、范围和期望产出…' : '询问制度、报告、指标或上传附件…'"
+              variant="outline"
+              class="workspace-composer"
+              :ui="{ base: 'px-2', footer: 'composer-footer' }"
               @submit="handleSubmit"
             >
               <template #footer>
@@ -502,27 +496,20 @@ onMounted(() => {
                     variant="ghost"
                     size="sm"
                     icon="i-lucide-plus"
-                    :class="['rounded-full cursor-pointer transition-transform', deepResearchMode ? 'text-emerald-400 rotate-45' : 'text-zinc-400 hover:text-zinc-100']"
+                    class="composer-icon-button"
+                    aria-label="添加附件"
                   />
                 </UDropdownMenu>
 
-                <!-- Deep Research Indicator Badge -->
-                <span
-                  v-if="deepResearchMode"
-                  class="text-xs font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full"
-                >Deep Research</span>
+                <AnswerModeSwitch v-model="answerMode" />
 
-                <!-- Right: WeightMode + Submit -->
                 <div class="ms-auto flex items-center gap-1">
-                  <WeightModeSelect
-                    :model-value="topic?.weightMode || currentWeightMode"
-                    @change="handleUpdateWeightMode"
-                  />
+                  <RetrievalModeSelect v-model="retrievalMode" />
                   <UChatPromptSubmit
                     :status="chat.status === 'streaming' ? 'streaming' : 'ready'"
-                    color="neutral"
+                    color="primary"
                     size="sm"
-                    class="cursor-pointer"
+                    class="composer-submit"
                     @stop="chat.stop()"
                     @reload="chat.regenerate()"
                   />
@@ -557,19 +544,21 @@ onMounted(() => {
                 <div class="flex items-center gap-1.5">
                   <ChatIndicator />
                   <UChatShimmer
-                    text="Thinking..."
+                    text="正在分析…"
                     class="text-sm"
                   />
                 </div>
               </template>
 
               <template #content="{ message }">
-                <ChatMessageContent
-                  :message="message"
-                  :editing="isOwner && editingMessageId === message.id"
-                  @save="saveEdit"
-                  @cancel-edit="cancelEdit"
-                />
+                <div :class="message.role === 'assistant' ? 'assistant-glass' : 'user-message-surface'">
+                  <ChatMessageContent
+                    :message="message"
+                    :editing="isOwner && editingMessageId === message.id"
+                    @save="saveEdit"
+                    @cancel-edit="cancelEdit"
+                  />
+                </div>
               </template>
 
               <template
@@ -627,10 +616,10 @@ onMounted(() => {
               v-model="input"
               :error="chat.error"
               :status="chat.status === 'streaming' ? 'streaming' : 'ready'"
-              placeholder="Ask me anything..."
-              variant="subtle"
-              class="sticky bottom-6 mb-6 [view-transition-name:chat-prompt] rounded-2xl shadow-lg z-10"
-              :ui="{ base: 'px-1.5' }"
+              :placeholder="answerMode === 'deep_research' ? '描述研究目标、范围和期望产出…' : '继续追问或引用上文…'"
+              variant="outline"
+              class="workspace-composer sticky bottom-5 mb-5 [view-transition-name:chat-prompt] z-10"
+              :ui="{ base: 'px-2', footer: 'composer-footer' }"
               @submit="handleSubmit"
             >
               <template #footer>
@@ -644,27 +633,20 @@ onMounted(() => {
                     variant="ghost"
                     size="sm"
                     icon="i-lucide-plus"
-                    :class="['rounded-full cursor-pointer transition-transform', deepResearchMode ? 'text-emerald-400 rotate-45' : 'text-zinc-400 hover:text-zinc-100']"
+                    class="composer-icon-button"
+                    aria-label="添加附件"
                   />
                 </UDropdownMenu>
 
-                <!-- Deep Research Indicator Badge -->
-                <span
-                  v-if="deepResearchMode"
-                  class="text-xs font-semibold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full"
-                >Deep Research</span>
+                <AnswerModeSwitch v-model="answerMode" />
 
-                <!-- Right: WeightMode + Submit -->
                 <div class="ms-auto flex items-center gap-1">
-                  <WeightModeSelect
-                    :model-value="topic?.weightMode || currentWeightMode"
-                    @change="handleUpdateWeightMode"
-                  />
+                  <RetrievalModeSelect v-model="retrievalMode" />
                   <UChatPromptSubmit
                     :status="chat.status === 'streaming' ? 'streaming' : 'ready'"
-                    color="neutral"
+                    color="primary"
                     size="sm"
-                    class="cursor-pointer"
+                    class="composer-submit"
                     @stop="chat.stop()"
                     @reload="chat.regenerate()"
                   />

@@ -66,6 +66,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/knowledge-base/': RouteRecordInfo<
+      '/knowledge-base/',
+      '/knowledge-base',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/topics/': RouteRecordInfo<
       '/topics/',
       '/topics',
@@ -121,6 +128,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/favorites/index.vue': {
       routes:
         | '/favorites/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/knowledge-base/index.vue': {
+      routes:
+        | '/knowledge-base/'
       views:
         | never
       pathParamNames:

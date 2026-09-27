@@ -278,6 +278,24 @@ def test_comparison_without_sub_queries_is_rejected() -> None:
     assert result.reason == "comparison_sub_queries_missing"
 
 
+def test_same_entity_metric_comparison_can_use_one_supported_retrieval_query() -> None:
+    query = "对比 ECB 重要机构的 LCR 与 NSFR 指标，并给出数值"
+    plan = QueryPlan(original_query=query, standalone_query=query, intent=QueryIntent.COMPARISON)
+    policy = IntentPolicyRouter().route(plan)
+    evidence = Evidence(
+        doc_id="ecb",
+        chunk_id="liquidity",
+        title="ECB annual report",
+        content="The aggregate LCR for significant institutions was 157% and aggregate NSFR was 126%.",
+        score=0.9,
+        retrieval_query=query,
+        retrieval_mode="hybrid",
+    )
+    result = EvidenceGate(min_score=0.5).evaluate(plan, policy, [evidence], retrieval_attempt=1)
+    assert result.accepted is True
+    assert result.reason == "single_query_comparison_coverage_sufficient"
+
+
 @pytest.mark.parametrize(
     "intent",
     [

@@ -8,9 +8,9 @@ from .context import current_access_context
 
 class AccessContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if request.method == "OPTIONS" or request.url.path in {"/health", "/ready", "/docs", "/openapi.json", "/redoc"}:
+        if request.method == "OPTIONS" or request.url.path in {"/health", "/live", "/ready", "/metrics", "/docs", "/openapi.json", "/redoc"}:
             return await call_next(request)
-        trace_id = request.headers.get("x-trace-id", "")
+        trace_id = request.headers.get("x-trace-id", "") or getattr(request.state, "request_id", "")
         bearer = request.headers.get("authorization", "")
         try:
             if settings.AUTH_MODE.lower() in {"jwt", "oidc", "production"}:
@@ -25,7 +25,8 @@ class AccessContextMiddleware(BaseHTTPMiddleware):
                 request.state.access_context_token = current_access_context.set(context)
         except JWTValidationError as exc:
             from starlette.responses import JSONResponse
-            return JSONResponse({"detail": "authentication_failed", "reason": str(exc)}, status_code=401)
+            request_id = getattr(request.state, "request_id", trace_id)
+            return JSONResponse({"code": "authentication_failed", "message": "authentication_failed", "detail": "authentication_failed", "request_id": request_id, "details": {"reason": str(exc)}, "retryable": False}, status_code=401)
         try:
             return await call_next(request)
         finally:

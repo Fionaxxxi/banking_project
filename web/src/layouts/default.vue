@@ -257,15 +257,16 @@ defineShortcuts({
       :min-size="12"
       collapsible
       resizable
-      class="border-r-0 py-4"
+      class="workspace-sidebar border-r border-default/70 py-3"
     >
       <template #header="{ collapsed }">
         <ULink
           v-if="!collapsed"
           to="/"
-          class="flex items-center gap-0.5"
+          class="flex items-center gap-2 px-1"
         >
-          <span class="text-xl font-bold text-highlighted">Chat</span>
+          <span class="brand-mark flex size-7 items-center justify-center rounded-lg"><UIcon name="i-lucide-landmark" class="size-4" /></span>
+          <span class="text-sm font-semibold text-highlighted">Banking Agent</span>
         </ULink>
 
         <UDashboardSidebarCollapse class="ms-auto" />
@@ -274,25 +275,29 @@ defineShortcuts({
       <template #default="{ collapsed }">
         <UNavigationMenu
           :items="[{
-            label: 'New chat',
+            label: '新建问答',
             to: '/',
             kbds: ['meta', 'o'],
             icon: 'i-lucide-circle-plus'
           }, {
-            label: 'Search',
+            label: '搜索对话',
             icon: 'i-lucide-search',
             kbds: ['meta', 'k'],
             onSelect: () => { searchOpen = true }
           }, {
-            label: 'Topics',
+            label: '话题空间',
             to: '/topics',
             icon: 'i-heroicons-squares-2x2'
           }, {
-            label: 'Favorites',
+            label: '知识库',
+            to: '/knowledge-base',
+            icon: 'i-lucide-library-big'
+          }, {
+            label: '收藏',
             to: '/favorites',
             icon: 'i-lucide-star'
           }, {
-            label: pendingApprovalCount ? `Approvals (${pendingApprovalCount})` : 'Approvals',
+            label: pendingApprovalCount ? `研究审批 · ${pendingApprovalCount}` : '研究审批',
             to: '/approvals',
             icon: 'i-lucide-clipboard-check'
           }]"
@@ -324,7 +329,7 @@ defineShortcuts({
           <!-- Topic Groups (collapsible & drop targets) -->
           <template v-if="topics.length">
             <p class="text-[11px] font-semibold text-muted uppercase tracking-wider px-1.5 pt-3 pb-1">
-              Topics
+              话题
             </p>
             <div
               v-for="topic in topics"
@@ -423,7 +428,7 @@ defineShortcuts({
               @dragleave="handleDragLeaveStandalone"
               @drop.prevent="handleDropOnStandalone($event)"
             >
-              Chats
+              最近对话
             </p>
             <div
               v-for="chat in standaloneChats"
@@ -474,7 +479,7 @@ defineShortcuts({
         />
         <UButton
           v-else
-          :label="collapsed ? '' : 'Sign in with GitHub'"
+          :label="collapsed ? '' : '使用 GitHub 登录'"
           icon="i-simple-icons:github"
           color="neutral"
           variant="ghost"
@@ -486,7 +491,7 @@ defineShortcuts({
 
     <UDashboardSearch
       v-model:open="searchOpen"
-      placeholder="Search chats..."
+      placeholder="搜索对话…"
       :groups="[{
         id: 'links',
         items: [{
@@ -497,9 +502,9 @@ defineShortcuts({
       }, ...searchGroups]"
     />
 
-    <div class="flex-1 flex m-4 lg:ml-0 rounded-lg ring ring-default bg-default/75 shadow min-w-0 overflow-hidden">
+    <main class="workspace-canvas flex-1 flex min-w-0 overflow-hidden">
       <RouterView :key="route.path" />
-    </div>
+    </main>
 
     <!-- Modal for "Add to Topic" -->
     <ModalSelectTopic

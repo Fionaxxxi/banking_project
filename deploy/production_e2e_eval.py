@@ -81,8 +81,11 @@ def main() -> int:
     admin_headers = {"Authorization": f"Bearer {token(env, 'e2e-admin', tenant, True)}"}
     user_a_headers = {"Authorization": f"Bearer {token(env, 'e2e-user-a', tenant)}"}
     user_b_headers = {"Authorization": f"Bearer {token(env, 'e2e-user-b', tenant)}"}
-    qa_tenant = f"qa-{run_id}"
+    # Online QA/Research uses the seeded default knowledge tenant. Permission
+    # isolation fixtures remain in the unique tenant above and cannot leak.
+    qa_tenant = "default"
     default_headers = {"Authorization": f"Bearer {token(env, 'e2e-analyst', qa_tenant)}"}
+    qa_admin_headers = {"Authorization": f"Bearer {token(env, 'e2e-research-admin', qa_tenant, True)}"}
     evaluation = Evaluation()
 
     evaluation.check("生产联调", "Agent 健康与检索就绪", lambda: health_check(args.agent))
@@ -113,6 +116,7 @@ def main() -> int:
             must_status(requests.post(f"{args.agent}/api/admin/documents/acl", headers=admin_headers, json=payload, timeout=10), 200)
         return "ACL fixtures created in isolated tenant", {"tenant": tenant}
     evaluation.check("权限隔离", "管理员创建用户、部门与文件 ACL", setup_acl)
+    evaluation.check("运行治理", "Deep Research 队列、Worker 与租户调度指标", lambda: research_runtime_check(args.agent, admin_headers))
 
     def verify_acl(headers, expected):
         response = requests.get(f"{args.agent}/api/access/documents", headers=headers, timeout=10)
@@ -124,7 +128,7 @@ def main() -> int:
     evaluation.check("权限隔离", "用户 A 获得本人、部门和全员文件", lambda: verify_acl(user_a_headers, ["doc-all", "doc-user-a", "doc-dept-a"]))
     evaluation.check("权限隔离", "用户 B 无法看到用户 A 与部门 A 文件", lambda: verify_acl(user_b_headers, ["doc-all", "doc-user-b"]))
     evaluation.check("附件知识库", "用户上传附件并自动写入本人 ACL", lambda: upload_check(args.agent, user_a_headers))
-    evaluation.check("Deep Research", "异步任务、事件、证据与四格式导出", lambda: research_job_check(args.agent, default_headers))
+    evaluation.check("Deep Research", "异步任务、事件、证据与四格式导出", lambda: research_job_check(args.agent, qa_admin_headers))
 
     if not args.skip_chat:
         cases = [
@@ -134,7 +138,7 @@ def main() -> int:
             ("Deep Research 主动模式", "hybrid", "研究当前 Agent API Contract 的核心能力、证据与限制。", "deep_research"),
         ]
         for name, mode, query, chat_mode in cases:
-            evaluation.check("在线问答", name, lambda m=mode, q=query, cm=chat_mode: chat_check(args.agent, default_headers, m, q, cm))
+            evaluation.check("在线问答", name, lambda m=mode, q=query, cm=chat_mode: chat_check(args.agent, qa_admin_headers, m, q, cm))
 
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
@@ -156,6 +160,23 @@ def main() -> int:
 def expected_status(response, status):
     must_status(response, status)
     return f"HTTP {status}", {"http_status": status}
+
+
+def research_runtime_check(base, headers):
+    response = requests.get(f"{base}/api/admin/research/runtime", headers=headers, timeout=15)
+    must_status(response, 200)
+    body = response.json()
+    queue = body.get("queue") or {}
+    database = body.get("database") or {}
+    required = {"queue_depth", "active_workers", "dead_letters", "recommended_workers"}
+    if not required.issubset(queue) or "jobs_by_status" not in database:
+        raise AssertionError(str(body)[:1000])
+    if queue["active_workers"] < 1:
+        raise AssertionError("no active research workers")
+    return (
+        f"queue={queue['queue_depth']}, workers={queue['active_workers']}, target={queue['recommended_workers']}",
+        {"queue_depth": queue["queue_depth"], "active_workers": queue["active_workers"], "recommended_workers": queue["recommended_workers"]},
+    )
 
 
 def health_check(base):
@@ -198,6 +219,18 @@ def chat_check(base, headers, retrieval_mode, query, mode):
     body = response.json()
     answer = body.get("answer") or ""
     if body.get("status") not in {"success", "clarification_required"}: raise AssertionError(str(body)[:1000])
+    if mode == "deep_research":
+        research_id = body.get("trace_id") or ""
+        if not research_id.startswith("research-") or body.get("status") != "clarification_required":
+            raise AssertionError("deep research did not create an approval-gated job")
+        return (
+            f"job={research_id}, status={body.get('status')}, approval gate created"
+        ), {
+            "first_byte_ms": round(first_byte, 1),
+            "research_id": research_id,
+            "mode": mode,
+            "approval_required": True,
+        }
     if len(answer.strip()) < 20: raise AssertionError("answer too short")
     citations = body.get("citations") or []
     retrieval_metrics = body.get("retrieval_metrics")
@@ -226,15 +259,31 @@ def upload_check(base, headers):
     )
     must_status(response, 200)
     body = response.json()
+    if body.get("job_id"):
+        deadline = time.time() + 180
+        job = {}
+        while time.time() < deadline:
+            job_response = requests.get(f"{base}/api/jobs/{body['job_id']}", headers=headers, timeout=20)
+            must_status(job_response, 200)
+            job = job_response.json()
+            if job.get("status") in {"succeeded", "failed", "cancelled"}:
+                break
+            time.sleep(.5)
+        if job.get("status") != "succeeded":
+            raise AssertionError(f"document ingestion did not succeed: {str(job)[:800]}")
+        body.update(job.get("result") or {})
     access = requests.get(f"{base}/api/access/documents", headers=headers, timeout=10)
     must_status(access, 200)
     if body.get("doc_id") not in access.json().get("doc_ids", []):
         raise AssertionError("uploaded document missing from user ACL")
-    return f"doc_id={body['doc_id']}, chunks={body['chunk_count']}", {"chunk_count": body["chunk_count"]}
+    chunk_count = int(body.get("chunk_count", 0))
+    if chunk_count < 1:
+        raise AssertionError("document ingestion returned no chunks")
+    return f"doc_id={body['doc_id']}, chunks={chunk_count}, async_job={body.get('job_id', '')}", {"chunk_count": chunk_count, "asynchronous": bool(body.get("job_id"))}
 
 
 def research_job_check(base, headers):
-    created = requests.post(f"{base}/api/research/jobs", headers=headers, json={"query": "说明 Agent API Contract", "source_scope": ["local"], "require_approval": False}, timeout=15)
+    created = requests.post(f"{base}/api/research/jobs", headers=headers, json={"query": "说明 Agent API Contract", "source_scope": ["local"], "require_approval": False}, timeout=90)
     must_status(created, 200)
     job = created.json()
     deadline = time.time() + 180

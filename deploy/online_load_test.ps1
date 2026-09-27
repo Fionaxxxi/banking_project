@@ -1,7 +1,8 @@
 param(
     [string]$Concurrency = "10,50,100",
     [int]$RequestsPerLevel = 0,
-    [int]$TimeoutSeconds = 240
+    [int]$TimeoutSeconds = 240,
+    [int]$CooldownSeconds = 35
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,5 +26,5 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $Python = "D:\miniconda3\envs\htc_project\python.exe"
 & $Python "deploy\production_e2e_eval.py" --skip-chat
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& $Python "deploy\online_load_test.py" --concurrency $Concurrency --requests-per-level $RequestsPerLevel --timeout $TimeoutSeconds
+& $Python "deploy\online_load_test.py" --concurrency $Concurrency --requests-per-level $RequestsPerLevel --timeout $TimeoutSeconds --cooldown-seconds $CooldownSeconds
 exit $LASTEXITCODE

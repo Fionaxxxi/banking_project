@@ -13,6 +13,7 @@ from retrieval.query_rewriter import OpenAICompatibleQueryRewriter, RewriteConfi
 from retrieval.query_router import QueryRouter
 
 from .base_tool import BaseTool
+from .business_tools import build_business_tools
 from .search_tool import SearchTool
 
 
@@ -118,7 +119,8 @@ class ToolRegistry:
         self._tools: Dict[str, BaseTool] = {}
         if tools is None:
             # Register default tools in the toolset layer
-            default_tools = [_build_default_search_tool()]
+            search_tool = _build_default_search_tool()
+            default_tools = [search_tool, *build_business_tools(search_tool)]
         else:
             default_tools = tools
 

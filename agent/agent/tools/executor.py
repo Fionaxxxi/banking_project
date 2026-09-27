@@ -1,4 +1,5 @@
 import json
+import hashlib
 import logging
 import time
 from contextvars import copy_context
@@ -103,6 +104,13 @@ class ToolExecutor:
                 operation = lambda: self._execute_generic(tool, parsed_arguments)
 
             data, evidence = self._run_with_timeout(operation)
+            if not evidence and isinstance(data, dict):
+                evidence = self._evidence_from_tool_data(
+                    tool_name,
+                    data,
+                    parsed_arguments,
+                    retrieval_attempt,
+                )
         except FutureTimeout:
             return self._failure(
                 tool_call_id,
@@ -219,6 +227,76 @@ class ToolExecutor:
             for row in rows
         ]
         return {"result_count": len(evidence)}, evidence
+
+    @staticmethod
+    def _evidence_from_tool_data(
+        tool_name: str,
+        data: dict[str, Any],
+        arguments: dict[str, Any],
+        retrieval_attempt: int,
+    ) -> list[Evidence]:
+        """Normalize evidence-producing business tools into the Agent contract."""
+        query = str(arguments.get("query") or arguments.get("section") or tool_name)
+        if tool_name == "get_document":
+            content = str(data.get("content", "")).strip()
+            if not content:
+                return []
+            doc_id = str(data.get("doc_id", "")).strip()
+            page_range = data.get("page_range") or []
+            suffix = "-".join(str(item) for item in page_range if item) or "document"
+            return [Evidence(
+                doc_id=doc_id,
+                chunk_id=f"{doc_id}:{suffix}",
+                title=str(data.get("title") or doc_id),
+                content=content,
+                source_url=str(data.get("source_url", "")),
+                score=1.0,
+                retrieval_query=query,
+                retrieval_mode="document_read",
+                retrieval_attempt=retrieval_attempt,
+            )]
+        if tool_name == "search_tables":
+            rows = []
+            for index, table in enumerate(data.get("tables") or []):
+                doc_id = str(table.get("doc_id", "")).strip()
+                table_id = str(table.get("table_id") or index)
+                if not doc_id:
+                    continue
+                headers = table.get("headers") or []
+                body = table.get("rows") or []
+                content = json.dumps({"headers": headers, "rows": body, "unit": table.get("unit", "")}, ensure_ascii=False)
+                rows.append(Evidence(
+                    doc_id=doc_id,
+                    chunk_id=f"{doc_id}:table:{table_id}",
+                    title=str(table.get("title") or doc_id),
+                    content=content,
+                    source_url=str(table.get("source_url", "")),
+                    score=max(0.0, min(1.0, float(table.get("score", 0.0)))),
+                    retrieval_query=query,
+                    retrieval_mode="table",
+                    retrieval_attempt=retrieval_attempt,
+                ))
+            return rows
+        if tool_name == "web_research":
+            rows = []
+            for index, item in enumerate(data.get("results") or []):
+                url = str(item.get("url", "")).strip()
+                snippet = str(item.get("snippet", "")).strip()
+                if not url or not snippet:
+                    continue
+                rows.append(Evidence(
+                    doc_id=f"web:{hashlib.sha256(url.encode()).hexdigest()[:16]}",
+                    chunk_id=f"web:{hashlib.sha256((url + snippet).encode()).hexdigest()[:20]}",
+                    title=str(item.get("title") or url),
+                    content=snippet,
+                    source_url=url,
+                    score=0.7 if item.get("quality") in {"official", "high"} else 0.5,
+                    retrieval_query=query,
+                    retrieval_mode="web",
+                    retrieval_attempt=retrieval_attempt,
+                ))
+            return rows
+        return []
 
     @staticmethod
     def _parse_arguments(arguments: dict[str, Any] | str) -> dict[str, Any]:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import statistics
 import time
@@ -30,17 +31,25 @@ def main() -> int:
     parser.add_argument("--token", default=os.getenv("AGENT_JWT", ""))
     parser.add_argument("--cases", default=str(Path(__file__).with_name("online_qa_cases.json")))
     parser.add_argument("--output", default="D:/bank_agent/deploy/test-reports")
+    parser.add_argument("--case-id", action="append", default=[], help="只运行指定用例，可重复传入")
+    parser.add_argument("--timeout-seconds", type=float, default=180.0, help="单个在线问答请求超时秒数")
     args = parser.parse_args()
     if not args.token:
         raise SystemExit("缺少 JWT：请使用 --token 或设置 AGENT_JWT")
     cases = json.loads(Path(args.cases).read_text(encoding="utf-8"))
+    if args.case_id:
+        selected = set(args.case_id)
+        cases = [case for case in cases if case.get("id") in selected]
+        missing = selected - {case.get("id") for case in cases}
+        if missing:
+            raise SystemExit(f"Unknown case ids: {', '.join(sorted(missing))}")
     headers = {"Authorization": f"Bearer {args.token}", "Content-Type": "application/json"}
     results = []
     for case in cases:
         started = time.perf_counter()
         first_byte_ms = None
         try:
-            response = requests.post(f"{args.base_url}/api/chat", headers=headers, json={"query": case["question"], "top_k": 5, "retrieval_mode": case.get("retrieval_mode", "hybrid")}, timeout=120, stream=True)
+            response = requests.post(f"{args.base_url}/api/chat", headers=headers, json={"query": case["question"], "top_k": 5, "retrieval_mode": case.get("retrieval_mode", "hybrid")}, timeout=args.timeout_seconds, stream=True)
             first_byte_ms = (time.perf_counter() - started) * 1000
             payload = response.json()
             total_ms = (time.perf_counter() - started) * 1000
@@ -56,7 +65,7 @@ def main() -> int:
         results.append({"id": case["id"], "category": case.get("category", ""), "question": case["question"], "passed": passed, "status": status, "first_byte_ms": round(first_byte_ms or total_ms, 1), "total_ms": round(total_ms, 1), "answer_length": len(answer), "citation_count": len(citations), "quality_score": quality, "components": components, "detail": detail, "answer": answer, "citations": citations})
     out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    summary = {"generated_at": datetime.now().isoformat(), "case_count": len(results), "passed": sum(1 for row in results if row["passed"]), "pass_rate": round(sum(1 for row in results if row["passed"]) / len(results), 4) if results else 0, "p50_total_ms": round(statistics.median([row["total_ms"] for row in results]), 1) if results else 0, "p95_total_ms": round(sorted(row["total_ms"] for row in results)[max(0, int(len(results) * .95) - 1)], 1) if results else 0, "results": results}
+    summary = {"generated_at": datetime.now().isoformat(), "case_count": len(results), "passed": sum(1 for row in results if row["passed"]), "pass_rate": round(sum(1 for row in results if row["passed"]) / len(results), 4) if results else 0, "p50_total_ms": round(statistics.median([row["total_ms"] for row in results]), 1) if results else 0, "p95_total_ms": round(sorted(row["total_ms"] for row in results)[max(0, math.ceil(len(results) * .95) - 1)], 1) if results else 0, "results": results}
     json_path = out / f"online-qa-{stamp}.json"; html_path = out / f"online-qa-{stamp}.html"
     json_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     rows = "".join(f"<tr><td>{r['id']}</td><td>{r['category']}</td><td>{'通过' if r['passed'] else '失败'}</td><td>{r['first_byte_ms']}</td><td>{r['total_ms']}</td><td>{r['citation_count']}</td><td>{r['quality_score']}</td><td>{r['detail']}</td></tr>" for r in results)

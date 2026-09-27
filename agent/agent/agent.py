@@ -299,6 +299,16 @@ class Agent:
             **orchestration.performance_metrics,
             "llm_total_ms": run_result.llm_metrics.get("total_ms", 0.0),
             "llm_by_stage": run_result.llm_metrics.get("by_stage", {}),
+            "tools_used": [record.tool_name for record in run_result.tool_calls],
+            "tool_execution": [
+                {
+                    "tool": record.tool_name,
+                    "success": record.success,
+                    "error_code": record.error_code,
+                    "iteration": record.iteration,
+                }
+                for record in run_result.tool_calls
+            ],
         }
         logger.info(
             "[LLM_METRICS] trace_id=%s metrics=%s",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -210,3 +211,14 @@ class LongTermMemoryStore:
             conn.execute("""DELETE FROM session_summaries
               WHERE tenant_id=? AND user_id=? AND session_id=?""",
               (namespace.tenant_id, namespace.user_id, namespace.session_id))
+
+
+def create_long_term_memory_store(db_path: str | Path | None = None):
+    if db_path is not None:
+        return LongTermMemoryStore(db_path)
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    backend = os.getenv("MEMORY_STORE_BACKEND", "postgres" if database_url else "sqlite").lower()
+    if backend == "postgres":
+        from .postgres_store import PostgresLongTermMemoryStore
+        return PostgresLongTermMemoryStore(database_url)
+    return LongTermMemoryStore()

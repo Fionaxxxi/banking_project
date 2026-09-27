@@ -37,14 +37,28 @@ class PermissionStore:
         with sqlite3.connect(self.path) as db:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute(sql, args).fetchall()]
-    def users(self): return self._all("SELECT user_id,name,department_id,active FROM users")
-    def departments(self): return self._all("SELECT department_id,name,parent_id FROM departments")
-    def user_department(self, user_id):
+    def users(self, tenant_id="default"): return self._all("SELECT user_id,name,department_id,active FROM users")
+    def departments(self, tenant_id="default"): return self._all("SELECT department_id,name,parent_id FROM departments")
+    def tenant_documents(self, tenant_id):
+        return self._all(
+            "SELECT doc_id,tenant_id,title FROM documents WHERE tenant_id=? ORDER BY title,doc_id",
+            (tenant_id,),
+        )
+    def document_acl_entries(self, doc_ids):
+        normalized = sorted({str(doc_id) for doc_id in doc_ids if str(doc_id)})
+        if not normalized:
+            return []
+        placeholders = ",".join("?" for _ in normalized)
+        return self._all(
+            f"SELECT doc_id,subject_type,subject_id FROM document_acl WHERE doc_id IN ({placeholders}) ORDER BY doc_id,subject_type,subject_id",
+            tuple(normalized),
+        )
+    def user_department(self, user_id, tenant_id="default"):
         rows = self._all("SELECT department_id FROM users WHERE user_id=? AND active=1", (user_id,))
         return rows[0].get("department_id") if rows else None
-    def upsert_user(self, user_id, name, department_id=None, active=True):
+    def upsert_user(self, user_id, name, department_id=None, active=True, tenant_id="default"):
         with sqlite3.connect(self.path) as db: db.execute("INSERT INTO users VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,department_id=excluded.department_id,active=excluded.active", (user_id,name,department_id,int(active)))
-    def upsert_department(self, department_id, name, parent_id=None):
+    def upsert_department(self, department_id, name, parent_id=None, tenant_id="default"):
         with sqlite3.connect(self.path) as db: db.execute("INSERT INTO departments VALUES(?,?,?) ON CONFLICT(department_id) DO UPDATE SET name=excluded.name,parent_id=excluded.parent_id", (department_id,name,parent_id))
     def set_document_acl(self, doc_id, tenant_id, title, visibility, subject_ids=()):
         with sqlite3.connect(self.path) as db:
@@ -113,9 +127,11 @@ class PermissionStore:
         allowed = self.allowed_doc_ids_fail_closed(user_id, tenant_id)
         return allowed is not None and doc_id in allowed
 
-    def allowed_doc_ids_fail_closed(self, user_id, tenant_id):
+    def allowed_doc_ids_fail_closed(self, user_id, tenant_id, *, tenant_admin=False):
         """Permission lookup variant for production callers: database errors deny all."""
         try:
+            if tenant_admin:
+                return {row["doc_id"] for row in self.tenant_documents(tenant_id)}
             return self.allowed_doc_ids(user_id, tenant_id)
         except Exception:
             return set()
@@ -165,4 +181,13 @@ class PermissionStore:
         return (True, "delegated_approver") if rows else (False, "research_approval_permission_required")
 
 
-permission_store = PermissionStore()
+def create_permission_store():
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    backend = os.getenv("AUTHZ_STORE_BACKEND", "postgres" if database_url else "sqlite").lower()
+    if backend == "postgres":
+        from .postgres_store import PostgresPermissionStore
+        return PostgresPermissionStore(database_url)
+    return PermissionStore()
+
+
+permission_store = create_permission_store()

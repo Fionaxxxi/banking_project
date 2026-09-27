@@ -5,9 +5,14 @@ from .schemas import ResearchJob, ResearchEvent
 
 class ResearchRepository:
     """Persistence contract usable by PostgreSQL/Redis adapters and local SQLite."""
-    def save(self, job: ResearchJob) -> ResearchJob: raise NotImplementedError
+    def save(self, job: ResearchJob, *, outbox_event: str | None = None) -> ResearchJob: raise NotImplementedError
     def get(self, research_id: str) -> ResearchJob | None: raise NotImplementedError
     def emit(self, event: ResearchEvent) -> None: raise NotImplementedError
+    def list_events(self, research_id: str) -> list[ResearchEvent]: raise NotImplementedError
+    def checkpoint(self, job: ResearchJob) -> str: raise NotImplementedError
+    def restore(self, checkpoint_id: str) -> ResearchJob | None: raise NotImplementedError
+    def list_recoverable(self) -> list[ResearchJob]: raise NotImplementedError
+    def list_jobs(self) -> list[ResearchJob]: raise NotImplementedError
 
 
 class SQLiteResearchStore(ResearchRepository):
@@ -16,7 +21,7 @@ class SQLiteResearchStore(ResearchRepository):
         self.db.execute("create table if not exists research_jobs(id text primary key, payload text not null)")
         self.db.execute("create table if not exists research_events(id integer primary key autoincrement, research_id text, payload text not null)"); self.db.commit()
         self.db.execute("create table if not exists research_checkpoints(id text primary key, research_id text not null, payload text not null)"); self.db.commit()
-    def save(self, job):
+    def save(self, job, *, outbox_event: str | None = None):
         with self.lock:
             job.version += 1; self.db.execute("insert or replace into research_jobs values (?, ?)", (job.research_id, job.model_dump_json())); self.db.commit(); return job
     def get(self, research_id):

@@ -494,7 +494,17 @@ class SearchTool(BaseTool):
         from agent.authz.context import current_access_context
         from agent.authz.store import permission_store
         context = current_access_context.get()
-        allowed = permission_store.allowed_doc_ids_fail_closed(context.user_id, context.tenant_id)
+        # Only the trusted role claim grants tenant-wide document visibility.
+        # Tool permissions such as "*" authorize tool invocation, not data access.
+        tenant_admin = "admin" in context.roles
+        if tenant_admin:
+            allowed = permission_store.allowed_doc_ids_fail_closed(
+                context.user_id, context.tenant_id, tenant_admin=True
+            )
+        else:
+            allowed = permission_store.allowed_doc_ids_fail_closed(
+                context.user_id, context.tenant_id
+            )
         if allowed is not None:
             if not allowed:
                 return []

@@ -154,7 +154,12 @@ class LLMClient(BaseLLM):
                 except HTTPError as exc:
                     retryable = exc.code == 429 or exc.code >= 500 or exc.code in {408, 425}
                     if not retryable:
-                        raise LLMError(f"LLM request failed: HTTP {exc.code}") from exc
+                        try:
+                            detail = exc.read(500).decode("utf-8", errors="replace").replace("\n", " ").strip()
+                        except Exception:
+                            detail = ""
+                        suffix = f"; provider={detail}" if detail else ""
+                        raise LLMError(f"LLM request failed: HTTP {exc.code}{suffix}") from exc
                     if attempt >= settings.LLM_MAX_RETRIES:
                         _LLM_CIRCUIT.record_failure(endpoint)
                         raise LLMError(f"LLM request failed: HTTP {exc.code}") from exc

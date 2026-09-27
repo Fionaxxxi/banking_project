@@ -40,7 +40,8 @@ async def create_job(request: ResearchRequest, app: ResearchApplication = Depend
     context = current_access_context.get()
     policy = permission_store.research_approval_policy(context.tenant_id)
     request = request.model_copy(update={"user_id": context.user_id, "tenant_id": context.tenant_id,
-        "requester_department_id": permission_store.user_department(context.user_id) or "",
+        "requester_department_id": permission_store.user_department(context.user_id, context.tenant_id) or "",
+        "requester_roles": sorted(context.roles),
         "approval_timeout_seconds": policy["timeout_seconds"], "approval_timeout_action": policy["timeout_action"]})
     job = app.create(request)
     if job.status == ResearchStatus.READY:
@@ -75,6 +76,7 @@ def get_approval(research_id: str, app: ResearchApplication = Depends(get_app)):
     return {
         "research_id": job.research_id,
         "status": job.status,
+        "execution_phase": job.execution_phase,
         "approval_stage": job.approval_stage,
         "approval_request_id": job.approval_request_id,
         "plan": job.plan,
@@ -148,7 +150,7 @@ async def decide_approval(research_id: str, decision: ResearchApprovalDecision, 
         job = app.decide(research_id, decision, actor_user_id=context.user_id)
         if job.approval_history:
             record = job.approval_history[-1]
-            record.actor_department_id = permission_store.user_department(context.user_id) or ""
+            record.actor_department_id = permission_store.user_department(context.user_id, context.tenant_id) or ""
             record.actor_roles = sorted(context.roles)
             record.authorization_reason = authorization_reason
             app.store.save(job)

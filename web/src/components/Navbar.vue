@@ -1,3 +1,14 @@
+<script setup lang="ts">
+import DisplaySettings from './DisplaySettings.vue'
+import AgentExecutionWindow from './chat/AgentExecutionWindow.vue'
+
+defineProps<{
+  agentMode?: 'chat' | 'deep_research'
+  agentStage?: string
+  agentDetail?: string
+}>()
+</script>
+
 <template>
   <UDashboardNavbar
     class="absolute top-0 inset-x-0 border-b-0 z-10 backdrop-blur lg:backdrop-blur-none pointer-events-none sm:px-4"
@@ -9,6 +20,10 @@
 
     <template #right>
       <slot />
+
+      <AgentExecutionWindow v-if="agentMode" :mode="agentMode" :stage="agentStage" :detail="agentDetail" />
+
+      <DisplaySettings />
 
       <UColorModeButton />
 

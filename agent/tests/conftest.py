@@ -2,11 +2,19 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import pytest
 import sys
 import time
 from types import ModuleType, SimpleNamespace
 from pathlib import Path
+
+# Unit/integration tests use explicit temporary SQLite adapters unless a test
+# opts into the real PostgreSQL contract suite.
+os.environ.setdefault("AUTHZ_STORE_BACKEND", "sqlite")
+os.environ.setdefault("CHAT_STORE_BACKEND", "sqlite")
+os.environ.setdefault("MEMORY_STORE_BACKEND", "sqlite")
+os.environ.setdefault("DOCUMENT_INGESTION_MODE", "sync")
 
 # Add agent and project root folders to sys.path
 agent_dir = Path(__file__).resolve().parent.parent

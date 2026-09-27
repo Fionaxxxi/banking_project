@@ -4,7 +4,7 @@ from threading import RLock
 from typing import Any
 
 from agent.memory.base import ConversationMemory
-from agent.memory.long_term import LongTermMemoryStore, MemoryNamespace, summarize_messages
+from agent.memory.long_term import LongTermMemoryStore, MemoryNamespace, summarize_messages, create_long_term_memory_store
 
 
 class InMemoryConversationMemory(ConversationMemory):
@@ -22,7 +22,7 @@ class InMemoryConversationMemory(ConversationMemory):
         if max_messages < 1:
             raise ValueError("max_messages must be at least 1")
         self.max_messages = max_messages
-        self.long_term_store = long_term_store or LongTermMemoryStore()
+        self.long_term_store = long_term_store or create_long_term_memory_store()
         self.summary_trigger_messages = max(4, summary_trigger_messages)
         self.summary_keep_messages = max(2, min(summary_keep_messages, max_messages))
         self._sessions: dict[str, deque[dict[str, Any]]] = {}
@@ -34,8 +34,8 @@ class InMemoryConversationMemory(ConversationMemory):
         with self._lock:
             if key not in self._sessions:
                 try:
-                    from storage.chat_history_store import ChatHistoryStore
-                    db_messages = ChatHistoryStore().get_session_messages(
+                    from storage.chat_history_store import create_chat_history_store
+                    db_messages = create_chat_history_store().get_session_messages(
                         namespace.session_id,
                         limit=self.max_messages,
                         tenant_id=namespace.tenant_id,
@@ -60,8 +60,8 @@ class InMemoryConversationMemory(ConversationMemory):
         with self._lock:
             self._sessions.pop(namespace.key, None)
             try:
-                from storage.chat_history_store import ChatHistoryStore
-                ChatHistoryStore().clear_session(
+                from storage.chat_history_store import create_chat_history_store
+                create_chat_history_store().clear_session(
                     namespace.session_id,
                     tenant_id=namespace.tenant_id,
                     user_id=namespace.user_id,

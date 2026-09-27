@@ -255,10 +255,12 @@ async function handleSaveBranch() {
           </template>
 
           <template #content="{ message }">
-            <ChatMessageContent
-              :message="message"
-              :editing="false"
-            />
+            <div :class="message.role === 'assistant' ? 'assistant-glass' : 'user-message-surface'">
+              <ChatMessageContent
+                :message="message"
+                :editing="false"
+              />
+            </div>
           </template>
 
           <template #actions="{ message }">

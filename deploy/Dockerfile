@@ -9,6 +9,6 @@ RUN --mount=type=cache,id=bank-agent-pip,target=/root/.cache/pip \
 RUN --mount=type=cache,id=bank-agent-pip,target=/root/.cache/pip \
     pip install python-multipart==0.0.32
 COPY . /app
-ENV PYTHONPATH=/app/agent:/app/data-pipeline:/app/toolset
+ENV PYTHONPATH=/app/agent:/app/data-pipeline:/app/data-persistence:/app/toolset
 EXPOSE 8000
 CMD ["python", "agent/app.py"]

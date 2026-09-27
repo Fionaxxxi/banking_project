@@ -38,9 +38,11 @@ class ToolRegistryTest(unittest.TestCase):
     def test_default_registry_initialization(self) -> None:
         registry = ToolRegistry()
         tools = registry.get_all_tools()
-        # By default, should have SearchTool registered
-        self.assertEqual(len(tools), 1)
-        self.assertEqual(tools[0].name, "search_documents")
+        self.assertEqual(len(tools), 8)
+        self.assertEqual(
+            {tool.name for tool in tools},
+            {"search_documents", "get_document", "search_tables", "calculate", "compare_evidence", "recall_memory", "web_research", "generate_report"},
+        )
 
     def test_custom_registry_initialization(self) -> None:
         fake_tool = FakeCustomTool()
@@ -83,8 +85,8 @@ class ToolRegistryTest(unittest.TestCase):
 
     def test_get_tools_backward_compatibility(self) -> None:
         tools = get_tools()
-        self.assertEqual(len(tools), 1)
-        self.assertEqual(tools[0].name, "search_documents")
+        self.assertEqual(len(tools), 8)
+        self.assertIn("search_documents", {tool.name for tool in tools})
 
 
 if __name__ == "__main__":

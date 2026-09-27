@@ -47,3 +47,19 @@ def test_tool_timeout_thread_preserves_permission_context():
         assert result[0] == {"identity": "thread-user"}
     finally:
         current_access_context.reset(token)
+
+
+def test_admin_role_is_forwarded_to_permission_store(monkeypatch):
+    tool = object.__new__(SearchTool)
+    tool.backend = IgnoringBackend()
+    calls = []
+    def allowed(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {"allowed", "private"}
+    monkeypatch.setattr(permission_store, "allowed_doc_ids_fail_closed", allowed)
+    token = current_access_context.set(AccessContext(user_id="admin-user", tenant_id="t1", roles={"admin"}, permissions={"*"}))
+    try:
+        assert len(tool._search_internal("query", 5, "hybrid", {})) == 2
+        assert calls[0][1] == {"tenant_admin": True}
+    finally:
+        current_access_context.reset(token)

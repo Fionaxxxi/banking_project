@@ -41,6 +41,8 @@ class AgentState(BaseModel):
     retrieval_attempts: int = 0
     evidence: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    post_evidence_tool_used: bool = False
+    post_tool_results: list[dict[str, Any]] = Field(default_factory=list)
     stop_reason: StopReason | None = None
     evidence_gate_reason: str = ""
     covered_evidence_targets: list[str] = Field(default_factory=list)

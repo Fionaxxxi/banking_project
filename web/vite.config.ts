@@ -19,8 +19,8 @@ export default defineConfig({
       prose: true,
       ui: {
         colors: {
-          primary: 'blue',
-          neutral: 'zinc'
+          primary: 'amber',
+          neutral: 'stone'
         }
       }
     }),

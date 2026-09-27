@@ -11,7 +11,9 @@ for folder in [project_root, project_root / "data-pipeline", project_root / "dat
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from agent.api.chat_routes import router as chat_router
@@ -24,11 +26,16 @@ from agent.authz.middleware import AccessContextMiddleware
 from agent.traffic import TrafficGovernanceMiddleware
 from agent.api.admin_routes import router as admin_router
 from agent.api.document_routes import router as document_router
+from agent.api.job_routes import router as job_router
 from toolset.tool_layer.registry import ToolRegistry
+from agent.observability import ObservabilityMiddleware, prometheus_snapshot
+from agent.observability.middleware import error_body
+from agent.observability.tracing import configure_tracing
 
 
 # 初始化日志
 setup_logger(level=settings.LOG_LEVEL, log_file=settings.LOG_FILE)
+configure_tracing("bank-agent-api")
 logger = get_logger(__name__)
 
 
@@ -36,6 +43,10 @@ logger = get_logger(__name__)
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
     logger.info(f"Starting {settings.APP_NAME}")
+
+    if settings.DATABASE_URL:
+        from agent.platform_bootstrap import apply_platform_schema
+        await asyncio.to_thread(apply_platform_schema, settings.DATABASE_URL)
 
     app.state.retrieval_ready = False
     app.state.retrieval_preload_error = ""
@@ -116,11 +127,39 @@ app.add_middleware(
 )
 app.add_middleware(TrafficGovernanceMiddleware)
 app.add_middleware(AccessContextMiddleware)
+app.add_middleware(ObservabilityMiddleware)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    request_id = getattr(request.state, "request_id", "")
+    message = str(exc.detail) if not isinstance(exc.detail, dict) else str(exc.detail.get("message", "request_failed"))
+    code = message.lower().replace(" ", "_")[:80] or "request_failed"
+    return JSONResponse(error_body(code, message, request_id, details=exc.detail if isinstance(exc.detail, dict) else None, retryable=exc.status_code >= 500), status_code=exc.status_code, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(error_body("validation_error", "请求参数校验失败", getattr(request.state, "request_id", ""), details=exc.errors()), status_code=422)
 
 
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/live")
+def liveness() -> dict[str, str]:
+    return {"status": "alive"}
+
+
+@app.get("/metrics")
+def metrics_endpoint(request: Request):
+    expected = settings.METRICS_TOKEN
+    supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if expected and supplied != expected:
+        raise HTTPException(status_code=401, detail="metrics authentication required")
+    return PlainTextResponse(prometheus_snapshot(), media_type="text/plain; version=0.0.4")
 
 
 @app.get("/ready")
@@ -145,10 +184,26 @@ def readiness() -> dict[str, str | bool]:
     }
 
 
+@app.get("/api/admin/health/dependencies")
+def deep_dependency_health():
+    from agent.api.admin_routes import require_admin
+    from agent.observability.health import dependency_health
+    require_admin()
+    return dependency_health(settings.DEPENDENCY_HEALTH_TIMEOUT_SECONDS)
+
+
 app.include_router(chat_router, prefix="/api")
 app.include_router(research_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(document_router, prefix="/api")
+app.include_router(job_router, prefix="/api")
+
+# Versioned contract for new clients; the legacy /api prefix remains available.
+app.include_router(chat_router, prefix="/api/v1", include_in_schema=False)
+app.include_router(research_router, prefix="/api/v1", include_in_schema=False)
+app.include_router(admin_router, prefix="/api/v1", include_in_schema=False)
+app.include_router(document_router, prefix="/api/v1", include_in_schema=False)
+app.include_router(job_router, prefix="/api/v1", include_in_schema=False)
 
 
 # 添加直接运行的入口

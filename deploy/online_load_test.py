@@ -136,6 +136,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=240)
     parser.add_argument("--min-success-rate", type=float, default=0.95)
     parser.add_argument("--max-p95-ms", type=float, default=180000)
+    parser.add_argument("--cooldown-seconds", type=float, default=35, help="并发级别之间的上游模型冷却时间")
     args = parser.parse_args()
 
     env = read_env(Path(args.env))
@@ -157,7 +158,10 @@ def main() -> int:
     ]
 
     stages = []
-    for level in levels:
+    for index, level in enumerate(levels):
+        if index and args.cooldown_seconds > 0:
+            print(f"Cooling down upstream LLM for {args.cooldown_seconds:g}s ...", flush=True)
+            time.sleep(args.cooldown_seconds)
         count = args.requests_per_level or level
         print(f"Running concurrency={level}, requests={count} ...", flush=True)
         stages.append(run_stage(args.agent, headers_pool, level, count, args.timeout))

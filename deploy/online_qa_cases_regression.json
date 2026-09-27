@@ -1,0 +1,6 @@
+[
+  {"id":"retrieval-001","category":"向量检索","question":"请基于知识库说明净稳定资金比率（NSFR）为什么关注一年期稳定资金，并列出支持结论的来源。","required_keywords":["一年期"],"min_citations":1,"min_quality_score":0.45,"retrieval_mode":"vector"},
+  {"id":"retrieval-003","category":"混合检索","question":"请综合知识库对比 ECB 重要机构的 LCR 与 NSFR 指标，并给出数值和引用。","required_keywords":["LCR","NSFR"],"min_citations":1,"min_quality_score":0.45,"retrieval_mode":"hybrid"},
+  {"id":"format-001","category":"答案质量","question":"请基于知识库说明 ECB 重要机构的 LCR 和 NSFR，并用要点区分事实、推断和待验证事项。","required_keywords":["事实","LCR"],"min_citations":1,"min_quality_score":0.35},
+  {"id":"latency-001","category":"性能基线","question":"请快速回答：ECB 重要机构 2025 年的 LCR 是多少？并返回引用。","required_keywords":["157%"],"min_citations":1,"min_quality_score":0.45}
+]
