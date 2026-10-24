@@ -63,8 +63,13 @@ class XlsxParser(BaseParser):
                 level=2,
             ))
 
+        from itertools import zip_longest
+        from openpyxl.utils import get_column_letter
+
         rows_data: list[list[str]] = []
-        for row in sheet.iter_rows(values_only=True):
+        source_rows = []
+        formula_rows = formula_sheet.iter_rows(values_only=True) if formula_sheet is not None else ()
+        for source_row, (row, formulas) in enumerate(zip_longest(sheet.iter_rows(values_only=True), formula_rows), 1):
             if row is None:
                 continue
             # 将单元格值转为字符串，空值留空
@@ -75,6 +80,7 @@ class XlsxParser(BaseParser):
             # 跳过全空行
             if any(c for c in cells):
                 rows_data.append(cells)
+                source_rows.append((source_row, formulas or ()))
 
         if not rows_data:
             return []
@@ -85,9 +91,10 @@ class XlsxParser(BaseParser):
 
         cells = []
         for r, row in enumerate(rows_data[1:], 1):
+            source_row, formulas = source_rows[r]
             for c, value in enumerate(row):
-                address = f"{sheet_name}!{r+1}:{c+1}"
-                formula_value = formula_sheet.cell(row=r + 1, column=c + 1).value if formula_sheet is not None else None
+                address = f"'{sheet_name.replace(chr(39), chr(39) * 2)}'!{get_column_letter(c+1)}{source_row}"
+                formula_value = formulas[c] if c < len(formulas) else None
                 formula = str(formula_value) if isinstance(formula_value, str) and formula_value.startswith("=") else ""
                 cells.append(CellIR(cell_id=f"{sheet_name}:{r}:{c}", row_index=r, column_index=c, row_key=row[0] if row else "", column_key=headers[c] if c < len(headers) else "", raw_value=value, normalized_value=value, cell_range=address, formula=formula, sheet_name=sheet_name, confidence=1.0, source_ref=address))
         blocks.append(ContentBlock(
@@ -95,7 +102,9 @@ class XlsxParser(BaseParser):
             table_id=f"sheet:{sheet_name}",
             headers=headers,
             rows=body,
-            metadata={"sheet_name": sheet_name, "row_count": len(body), "column_count": len(headers)},
+            metadata={"sheet_name": sheet_name, "row_count": len(body), "column_count": len(headers),
+                "header_cell_range": f"'{sheet_name.replace(chr(39), chr(39) * 2)}'!A{source_rows[0][0]}:{get_column_letter(len(headers))}{source_rows[0][0]}",
+                "source_cell_range": f"'{sheet_name.replace(chr(39), chr(39) * 2)}'!A{source_rows[0][0]}:{get_column_letter(len(headers))}{source_rows[-1][0]}"},
             cells=cells,
         ))
 

@@ -1,7 +1,7 @@
 import type { UIMessage } from 'ai'
 import { createUIMessageStream, createUIMessageStreamResponse } from 'ai'
 import { z } from 'zod'
-import { defineHandler } from 'nitro'
+import { defineHandler, HTTPError } from 'nitro'
 import { readValidatedBody } from 'nitro/h3'
 import { useUserSession } from '../../../utils/session'
 import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
@@ -18,7 +18,9 @@ export default defineHandler(async (event) => {
     selectedText: z.string().optional(),
     contextText: z.string().optional(),
     topicId: z.string().optional(),
-  }).parse)
+    source_selection: z.object({ mode: z.string() }).passthrough().optional(),
+  }).strict().parse)
+  if (body.source_selection && body.source_selection.mode !== 'enterprise_only') throw new HTTPError({ statusCode: 409, statusMessage: '私人来源请在原问答中继续提问' })
 
   const { messages, selectedText, topicId } = body
 
@@ -66,6 +68,8 @@ export default defineHandler(async (event) => {
       where: eq(tables.topics.id, topicId)
     })
     if (topicInfo) {
+      const owner = await db.query.chats.findFirst({ where: and(eq(tables.chats.id, topicInfo.mainChatId), eq(tables.chats.userId, session.data.user?.id || session.id!)) })
+      if (!owner) throw new HTTPError({ statusCode: 404, statusMessage: 'Topic not found' })
       const topicDocs = await db.query.topicDocuments.findMany({
         where: and(
           eq(tables.topicDocuments.topicId, topicInfo.id),
@@ -94,13 +98,11 @@ export default defineHandler(async (event) => {
           headers: await createAgentHeaders(event),
           body: JSON.stringify({
             query: queryText,
-            history: historyMessages,
             session_id: `temp_${Date.now()}`,
             top_k: 5,
             retrieval_mode: "hybrid",
             topic_id: topicId || undefined,
             weight_mode: topicInfo?.weightMode || "auto",
-            soul_content: topicInfo?.soulContent || undefined,
             topic_doc_ids: topicDocIds,
             consecutive_no_new_docs_count: topicInfo?.consecutiveNoNewDocsCount || 0
           }),
@@ -143,6 +145,11 @@ export default defineHandler(async (event) => {
             title: cit.title || cit.doc_id || `Document ${i + 1}`,
             source_url: cit.source_url || `https://local-document/${cit.doc_id}`,
             chunk_text: cit.snippet || '',
+            page_start: cit.page_start ?? null,
+            page_end: cit.page_end ?? null,
+            table_id: cit.table_id || '',
+            cell_range: cit.cell_range || '',
+            source_regions: cit.source_regions || [], location_status: cit.location_status || 'unavailable',
             score: cit.score ?? null,
           }))
         } as any)

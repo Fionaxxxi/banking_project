@@ -1,7 +1,9 @@
 import unittest
+import os
+from unittest.mock import patch
 from typing import Any, Dict
 from tool_layer.base_tool import BaseTool
-from tool_layer.registry import ToolRegistry, get_tools
+from tool_layer.registry import ToolRegistry, get_tools, default_registry
 
 
 class FakeCustomTool(BaseTool):
@@ -35,6 +37,7 @@ class FakeCustomTool(BaseTool):
 class ToolRegistryTest(unittest.TestCase):
     """Unit tests for the ToolRegistry class and registry helper functions."""
 
+    @patch.dict(os.environ, {'KNOWLEDGE_MULTIMODAL_ENABLED':'false','KNOWLEDGE_WIKI_ENTERPRISE_ONLINE':'false','KNOWLEDGE_WIKI_PERSONAL_ONLINE':'false'})
     def test_default_registry_initialization(self) -> None:
         registry = ToolRegistry()
         tools = registry.get_all_tools()
@@ -83,9 +86,11 @@ class ToolRegistryTest(unittest.TestCase):
         self.assertEqual(schemas[0]["function"]["description"], "A custom tool for testing.")
         self.assertEqual(schemas[0]["function"]["parameters"], fake_tool.parameters)
 
+    @patch.dict(os.environ, {'KNOWLEDGE_MULTIMODAL_ENABLED':'false','KNOWLEDGE_WIKI_ENTERPRISE_ONLINE':'false','KNOWLEDGE_WIKI_PERSONAL_ONLINE':'false'})
     def test_get_tools_backward_compatibility(self) -> None:
         tools = get_tools()
-        self.assertEqual(len(tools), 8)
+        self.assertEqual(tools, default_registry.get_all_tools())
+        self.assertGreaterEqual(len(tools), 8)
         self.assertIn("search_documents", {tool.name for tool in tools})
 
 

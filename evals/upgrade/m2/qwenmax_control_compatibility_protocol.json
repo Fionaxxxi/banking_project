@@ -1,0 +1,10 @@
+{
+  "frozen_before_control_retries": true,
+  "accepted_M1_archive_sha256": "aa9ce6c02e3b299e13d40412407715d26e88d65b6963020b7b5deb9cc092d502",
+  "common_correction": "agent/agent/runtime/runner.py",
+  "original_sha256": "eeb362ddd2a297a3e21216d8a9ecb44969516da95c702039df07a321c362def5",
+  "corrected_sha256": "bd0c11bd65cc0b3e3c0aa44c10d3a245b6b6c3c71122594c9f207bdfecac6a15",
+  "reason": "qwen-max dropped HSBC from table search in candidate and immutable M1 controls; the same canonical entity/period/reporting-basis constraint is shared in both arms.",
+  "retry_policy": "Only semantically failed HSBC requests; all original controls, timings and profiles retained.",
+  "interpretation": "Cumulative repaired development performance comparison against M1 with a disclosed common query-constraint correction; not an untouched-M1 or model-only causal experiment."
+}

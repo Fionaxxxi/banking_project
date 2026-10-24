@@ -24,6 +24,44 @@ class FakeSearch:
         return [{"doc_id": "doc-1", "title": "Liquidity", "score": .8, "source_url": "doc://1"}]
 
 
+def test_financial_table_rows_rank_above_generic_year_and_company_matches(monkeypatch, tmp_path):
+    authz=PermissionStore(str(tmp_path/'financial-table-acl.db'))
+    authz.upsert_user('u','User',tenant_id='t1')
+    authz.set_document_acl('doc-1','t1','Issuer','all',[])
+    monkeypatch.setattr('agent.authz.store.permission_store',authz)
+    document={'title':'Issuer annual report','content_blocks':[
+        {'block_type':'text','page_number':7,'text':'Consolidated balance sheets, December 31 2024 and 2023; USD million'},
+        {'block_type':'table','table_id':'officers','page_number':1,'headers':['Issuer 2024 total current assets query terms'], 'rows':[['Current officer','2024']]},
+        {'block_type':'table','table_id':'balance','page_number':7,'headers':['Assets'], 'rows':[['Total current assets','1250'],['Total current liabilities','2811']]},
+    ]}
+    monkeypatch.setattr('storage.document_store.load_document',lambda _:document)
+    token=current_access_context.set(AccessContext(user_id='u',tenant_id='t1'))
+    try:
+        result=SearchTablesTool(FakeSearch()).execute(query='Issuer 2024 total current assets and current liabilities',years=[2024],top_k=1)
+    finally:current_access_context.reset(token)
+    assert result['tables'][0]['table_id']=='balance'
+    assert 'USD million' in result['tables'][0]['page_context']
+
+
+def test_missing_detected_row_uses_explicit_native_page_and_covers_both_operands(monkeypatch,tmp_path):
+    authz=PermissionStore(str(tmp_path/'native-table-acl.db'));authz.set_document_acl('doc-1','t1','Issuer','all',[])
+    authz.upsert_user('u','User',tenant_id='t1')
+    monkeypatch.setattr('agent.authz.store.permission_store',authz)
+    document={'title':'Issuer annual report','content_blocks':[
+        {'block_type':'text','page_number':7,'text':'Balance sheets 2024 2023 USD million\nProperty and equipment, net\n253\n282'},
+        {'block_type':'table','table_id':'shares','page_number':7,'headers':[],'rows':[['Common stock 2024 2023','100']]},
+        {'block_type':'text','page_number':8,'text':'Income statement 2024 2023 USD million'},
+        {'block_type':'table','table_id':'revenue','page_number':8,'headers':['Revenue','2024','2023'],'rows':[['Total revenue','6489','7000']]},
+    ]}
+    monkeypatch.setattr('storage.document_store.load_document',lambda _:document)
+    token=current_access_context.set(AccessContext(user_id='u',tenant_id='t1'))
+    try:result=SearchTablesTool(FakeSearch()).execute(query='Revenue divided by average net PP&E',years=[2024,2023],top_k=2)
+    finally:current_access_context.reset(token)
+    assert {row['page_number'] for row in result['tables']}=={7,8}
+    native=next(row for row in result['tables'] if row.get('extraction_kind')=='native_page_text')
+    assert native['rows']==[] and native['headers']==[] and 'Property and equipment' in native['page_context']
+
+
 def test_calculate_uses_safe_ast_and_rejects_code_execution():
     tool = CalculateTool()
     result = tool.execute(expression="assets / outflow * 100", variables={"assets": 157, "outflow": 100}, precision=2, unit="%")
@@ -67,7 +105,7 @@ def test_web_research_reports_not_configured(monkeypatch):
 
 def test_document_and_table_tools_enforce_acl(monkeypatch, tmp_path):
     authz = PermissionStore(str(tmp_path / "authz.sqlite3"))
-    authz.upsert_user("u1", "User")
+    authz.upsert_user("u1", "User", tenant_id="t1")
     authz.set_document_acl("doc-1", "t1", "Liquidity", "users", ["u1"])
     monkeypatch.setattr("agent.authz.store.permission_store", authz)
     document = {
@@ -87,6 +125,7 @@ def test_document_and_table_tools_enforce_acl(monkeypatch, tmp_path):
 
 def test_table_tool_rejects_unrelated_tables_when_metrics_are_explicit(monkeypatch, tmp_path):
     authz = PermissionStore(str(tmp_path / "authz.sqlite3"))
+    authz.upsert_user('u1','User',tenant_id='t1')
     authz.set_document_acl("doc-1", "t1", "Capital", "all", [])
     monkeypatch.setattr("agent.authz.store.permission_store", authz)
     document = {
@@ -117,7 +156,7 @@ def test_table_tool_rejects_unrelated_tables_when_metrics_are_explicit(monkeypat
 
 def test_document_tool_denies_other_user(monkeypatch, tmp_path):
     authz = PermissionStore(str(tmp_path / "authz.sqlite3"))
-    authz.upsert_user("u1", "User")
+    authz.upsert_user("u1", "User", tenant_id="t1")
     authz.set_document_acl("doc-1", "t1", "Liquidity", "users", ["u1"])
     monkeypatch.setattr("agent.authz.store.permission_store", authz)
     token = current_access_context.set(AccessContext(user_id="u2", tenant_id="t1"))
@@ -131,6 +170,7 @@ def test_document_tool_denies_other_user(monkeypatch, tmp_path):
 def test_recall_memory_is_user_namespaced(monkeypatch, tmp_path):
     store = LongTermMemoryStore(tmp_path / "memory.sqlite3")
     store.remember(MemoryNamespace("t1", "u1"), "关注LCR", category="metric")
+    monkeypatch.setattr('agent.memory.long_term.create_long_term_memory_store',lambda:store)
     monkeypatch.setattr("agent.memory.long_term.LongTermMemoryStore.__init__", lambda self, db_path=None: setattr(self, "db_path", store.db_path) or setattr(self, "_lock", store._lock))
     token = current_access_context.set(AccessContext(user_id="u1", tenant_id="t1"))
     try:

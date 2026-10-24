@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+from contextlib import suppress
 
 import psycopg
 from psycopg.rows import dict_row
 
 from agent.jobs.queue import RedisJobQueue
-from agent.jobs.store import PostgresJobStore
+from agent.jobs.store import PostgresJobStore, JobVersionConflict
 from agent.logger.logger import get_logger
 from agent.trace.trace_id import TraceContext
 
@@ -52,6 +53,19 @@ def _run_document_deletion(job, database_url: str) -> dict:
 
 
 HANDLERS = {"document_ingestion": _run_document_ingestion, "document_deletion": _run_document_deletion}
+from agent.knowledge.jobs import ingest as _knowledge_ingest, delete as _knowledge_delete
+HANDLERS.update(knowledge_ingestion=_knowledge_ingest,knowledge_deletion=_knowledge_delete)
+from agent.knowledge.vision_service import run as _vision_analysis
+HANDLERS['vision_analysis']=_vision_analysis
+from agent.knowledge.wiki_service import run as _wiki_build
+HANDLERS['knowledge_wiki_build']=_wiki_build
+
+
+async def renew_job_lease(store,queue,job,worker_id):
+    while True:
+        await asyncio.sleep(10)
+        if not await asyncio.to_thread(store.renew_lease,job.id,worker_id,job.version):return
+        await queue.heartbeat(worker_id)
 
 
 async def run() -> None:
@@ -78,17 +92,25 @@ async def run() -> None:
                     continue
                 handler = HANDLERS.get(job.job_type)
                 if not handler:
-                    await asyncio.to_thread(store.fail, job.id, "application", f"unknown job type: {job.job_type}", retry=False)
+                    await asyncio.to_thread(store.fail, job.id, "application", f"unknown job type: {job.job_type}", retry=False, expected_version=job.version, worker_id=worker_id)
                     await queue.ack(message_id)
                     continue
+                renewal=asyncio.create_task(renew_job_lease(store,queue,job,worker_id))
                 try:
                     with TraceContext(job.trace_id or job.id):
                         result = await asyncio.to_thread(handler, job, database_url)
-                        await asyncio.to_thread(store.finish, job.id, result)
+                        await asyncio.to_thread(store.finish, job.id, result, expected_version=job.version, worker_id=worker_id)
+                except JobVersionConflict:
+                    logger.info("platform job lease no longer current job_id=%s", job.id)
                 except Exception as exc:
                     logger.exception("platform job failed job_id=%s type=%s", job.id, job.job_type)
-                    await asyncio.to_thread(store.fail, job.id, "application", str(exc), retry=True)
+                    try:
+                        await asyncio.to_thread(store.fail, job.id, "application", str(exc), retry=True, expected_version=job.version, worker_id=worker_id)
+                    except JobVersionConflict:
+                        logger.info("platform job failure ignored after lease changed job_id=%s", job.id)
                 finally:
+                    renewal.cancel()
+                    with suppress(asyncio.CancelledError):await renewal
                     await queue.ack(message_id)
 
 

@@ -1,0 +1,34 @@
+# Explicit remote vision adapter; library consent still defaults to denied.
+services:
+  web:
+    image: bank-agent-m3-web:current
+  agent:
+    environment:
+      LLM_MODEL: qwen3.8-max
+      RESEARCH_MODEL: qwen3.8-max
+      QUERY_PREPARATION_MODEL: qwen3.8-max
+      ANSWER_FAST_MODEL: qwen3.8-max
+      ANSWER_COMPLETENESS_MODEL: qwen3.8-max
+      LLM_ENABLE_THINKING: "true"
+      ANSWER_FAST_MODEL_THINKING: "true"
+      ANSWER_COMPLETENESS_MODEL_THINKING: "true"
+      VISION_MODEL: qwen3-vl-plus
+      KNOWLEDGE_MULTIMODAL_ENABLED: "true"
+  platform-worker:
+    environment:
+      LLM_MODEL: qwen3.8-max
+      RESEARCH_MODEL: qwen3.8-max
+      LLM_ENABLE_THINKING: "true"
+      VISION_MODEL: qwen3-vl-plus
+      KNOWLEDGE_MULTIMODAL_ENABLED: "true"
+  research-worker:
+    environment:
+      LLM_MODEL: qwen3.8-max
+      RESEARCH_MODEL: qwen3.8-max
+      LLM_ENABLE_THINKING: "true"
+  platform-dispatcher:
+    environment:
+      LLM_MODEL: qwen3.8-max
+      LLM_ENABLE_THINKING: "true"
+      VISION_MODEL: qwen3-vl-plus
+

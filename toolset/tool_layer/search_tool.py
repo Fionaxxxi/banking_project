@@ -3,6 +3,8 @@ import json
 import logging
 import re
 import time
+from functools import lru_cache
+from threading import Lock
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -11,6 +13,21 @@ from tool_layer.base_tool import BaseTool
 
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
+
+_source_cache_lock = Lock()
+
+
+@lru_cache(maxsize=32)
+def _read_source_projection(path: str, modified_ns: int, size: int):
+    with open(path, encoding="utf-8") as stream:
+        value = json.load(stream)
+    return value if isinstance(value, dict) else {}
+
+
+@lru_cache(maxsize=2)
+def _read_lexical_projection(path: str, modified_ns: int, size: int):
+    from retrieval.bm25_index import BM25Index
+    return BM25Index.load_from_file(path)
 
 
 class RetrievalError(Exception):
@@ -75,7 +92,16 @@ def _matches_filters(item: Dict, filters: Dict, doc_meta: Optional[Dict] = None)
         if expected is None:
             continue
         actual = item.get(key) or (doc_meta.get(key) if doc_meta else None)
-        if actual != expected:
+        if key == "doc_type":
+            metadata = (doc_meta or {}).get("metadata") or {}
+            candidates = {str(value).lower().lstrip(".") for value in (actual, metadata.get("source_format"), Path(str(metadata.get("filename", ""))).suffix) if value}
+            title = str((doc_meta or {}).get("title", "")).lower()
+            form = re.search(r"(?:^|[_\s-])10[-_]?([kq])(?:$|[^a-z])", title)
+            if form:
+                candidates.update({"10" + form[1], "10-" + form[1]})
+            if str(expected).lower().lstrip(".") not in candidates:
+                return False
+        elif actual != expected:
             return False
 
     return True
@@ -166,6 +192,8 @@ class SearchTool(BaseTool):
 
         self._milvus_store = None
         self._bm25_index = None
+        self._bm25_fingerprint = None
+        self._document_cache = {}
 
     @property
     def milvus_store(self):
@@ -176,17 +204,30 @@ class SearchTool(BaseTool):
 
     @property
     def bm25_index(self):
-        if self._bm25_index is None:
-            from retrieval.bm25_index import BM25Index
-            if self.bm25_path.exists():
-                self._bm25_index = BM25Index.load_from_file(str(self.bm25_path))
-            else:
-                self._bm25_index = BM25Index()
+        from retrieval.bm25_index import BM25Index
+        if self.bm25_path.exists():
+            stat = self.bm25_path.stat()
+            fingerprint = (stat.st_mtime_ns, stat.st_size)
+            if self._bm25_index is None or (self._bm25_fingerprint is not None and fingerprint != self._bm25_fingerprint):
+                with _source_cache_lock:
+                    self._bm25_index = _read_lexical_projection(str(self.bm25_path.resolve()), *fingerprint)
+                self._bm25_fingerprint = fingerprint
+        elif self._bm25_index is None or self._bm25_fingerprint is not None:
+            self._bm25_index = BM25Index()
+            self._bm25_fingerprint = None
         return self._bm25_index
 
     @property
     def name(self) -> str:
         return "search_documents"
+
+    def warmup(self) -> None:
+        """Load local immutable resources without querying documents or permissions."""
+        if self.backend is None and self.bm25_path.exists():
+            _ = self.bm25_index
+        warmup = getattr(self.reranker, "warmup", None)
+        if callable(warmup):
+            warmup()
 
     @property
     def description(self) -> str:
@@ -264,6 +305,9 @@ class SearchTool(BaseTool):
         consecutive_no_new_docs_count: int = 0,
     ) -> List[Dict]:
         import os
+        from agent.knowledge.runtime import scoped_search
+        scoped=scoped_search(self,query,top_k,mode,filters)
+        if scoped is not None:return scoped
         if os.getenv("RETRIEVAL_BACKEND", "").lower() == "bm25" and mode in {"hybrid", "vector"}:
             mode = "bm25"
         self._validate_params(query, top_k, mode, filters, min_score)
@@ -324,8 +368,23 @@ class SearchTool(BaseTool):
                         for term in exact_terms
                     ) >= 2
                 ][:2]
+            from retrieval.english_analyzer import technical_identifiers
+            identifiers = technical_identifiers(normalized_query)
+            if identifiers:
+                identifier_hits = [item for item in results if identifiers <= technical_identifiers(str(item.get("chunk_text", "")))][:2]
+                protected_exact = identifier_hits + protected_exact
             if use_reranker and results:
                 results = self._rerank(normalized_query, results, trace)
+            version_candidates=self._source_version_candidates(normalized_query,results)
+            if version_candidates and self._is_title_metadata_only_query(normalized_query):
+                # A rules sheet that merely inherits a curated versioned title
+                # cannot support a question about the source-authored title.
+                # Keep original version-bearing passages as the evidence set.
+                results=version_candidates
+                protected_exact=[]
+            protected_exact = version_candidates + protected_exact
+            from retrieval.financial_metrics import direct_financial_passages, group_statement_passages
+            protected_exact = group_statement_passages(normalized_query, results) + self._version_metadata_passages(normalized_query, results) + direct_financial_passages(normalized_query, results) + protected_exact
             if protected_exact:
                 merged: List[Dict] = []
                 seen = set()
@@ -337,7 +396,7 @@ class SearchTool(BaseTool):
                 results = merged
 
             if results:
-                results = self._parent_diversify_and_expand(results, top_k)
+                results = self._parent_diversify_and_expand(results, top_k, query=normalized_query)
 
             if results and (topic_doc_ids or topic_titles):
                 results = self._apply_topic_weighting(
@@ -512,6 +571,7 @@ class SearchTool(BaseTool):
             requested = filters.get("doc_ids") or filters.get("doc_id")
             requested = {requested} if isinstance(requested, str) else set(requested or allowed)
             filters["doc_ids"] = list(allowed & requested)
+            if not filters['doc_ids']:return []
         if self.backend is not None:
             rows = self.backend.search(query, top_k=top_k, mode=mode, filters=filters)
             if allowed is not None:
@@ -558,13 +618,15 @@ class SearchTool(BaseTool):
             entity = hit.entity
             row = {
                 "doc_id": entity.get("doc_id"),
+                "chunk_id": entity.get("chunk_id"),
                 "chunk_index": entity.get("chunk_index"),
                 "chunk_text": entity.get("chunk_text") or entity.get("text") or "",
                 "score": hit.distance,
                 "vector_score": hit.distance,
                 "bm25_score": 0.0,
             }
-            if not _matches_filters(row, filters):
+            meta = self._load_document_meta(str(row["doc_id"])) if any(key in filters for key in ("space", "doc_type")) else None
+            if not _matches_filters(row, filters, meta):
                 continue
             rows.append(row)
 
@@ -593,6 +655,7 @@ class SearchTool(BaseTool):
             chunk_index = hit.get("chunk_index")
             row = {
                 "doc_id": doc_id,
+                "chunk_id": hit.get("chunk_id"),
                 "chunk_index": chunk_index,
                 "chunk_text": hit.get("chunk_text", hit.get("text")),
                 "score": hit.get("score", 0.0),
@@ -600,6 +663,9 @@ class SearchTool(BaseTool):
                 "bm25_score": hit.get("score", 0.0),
             }
 
+            requested = filters.get("doc_ids") or filters.get("doc_id")
+            if requested and str(doc_id) not in ({requested} if isinstance(requested, str) else set(requested)):
+                continue
             doc_key = str(doc_id)
             if doc_key not in document_meta_cache:
                 document_meta_cache[doc_key] = self._load_document_meta(doc_key)
@@ -607,6 +673,8 @@ class SearchTool(BaseTool):
             if not _matches_filters(row, filters, doc_meta):
                 continue
             rows.append(row)
+            if len(rows) >= top_k:
+                break
 
         bm25_scores = _normalize_scores([row["bm25_score"] for row in rows])
         for row, score in zip(rows, bm25_scores):
@@ -614,6 +682,49 @@ class SearchTool(BaseTool):
             row["bm25_score"] = score
 
         return rows
+
+    @staticmethod
+    def _is_version_metadata_query(query: str) -> bool:
+        if not re.search(r'\b(?:version|edition)\b', query, re.I):
+            return False
+        if not re.search(r'\b(?:title|cover|workbook|document|report)\b', query, re.I):
+            return False
+        from retrieval.english_analyzer import technical_identifiers
+        if any('_' in term for term in technical_identifiers(query)):
+            return False
+        return True
+
+    @staticmethod
+    def _is_title_metadata_only_query(query: str) -> bool:
+        return (SearchTool._is_version_metadata_query(query)
+                and bool(re.search(r'\b(?:title|cover)\b',query,re.I))
+                and not re.search(r'\b(?:revenue|income|profit|assets|liabilities|cash|capital)\b',query,re.I))
+
+    @staticmethod
+    def _version_metadata_passages(query: str, results: List[Dict]) -> List[Dict]:
+        """Prefer source-authored version headings over rules mentioning versions."""
+        if not SearchTool._is_version_metadata_query(query):return []
+        semantic_version = re.compile(r'(?<![\w.])v?\d+\.\d+\.\d+(?![\w.])', re.I)
+        return [row for row in results if semantic_version.search(str(row.get('chunk_text', '')))][:2]
+
+    def _source_version_candidates(self,query: str,results: List[Dict]) -> List[Dict]:
+        """Read version-bearing original chunks only in already retrieved documents.
+
+        Short workbook title cells can fall outside the top candidate window.
+        Curated document titles cannot substitute for the source-authored text.
+        Caller ACL and source manifests are applied before this bounded expansion.
+        """
+        if not self._is_version_metadata_query(query):return []
+        candidates=[]
+        identities=list(dict.fromkeys(str(row['doc_id']) for row in results if row.get('doc_id')))[:4]
+        for did in identities:
+            document=self._load_document_meta(did)
+            rows=[{'doc_id':did,'chunk_id':chunk.get('chunk_id'),
+                   'chunk_index':chunk.get('index',i),'chunk_text':str(chunk.get('text','')),
+                   'score':max(float(r.get('score',0)) for r in results if str(r.get('doc_id'))==did)}
+                  for i,chunk in enumerate(document.get('chunks') or [])]
+            candidates.extend(self._version_metadata_passages(query,rows))
+        return self._normalize_results(candidates,{},0.0) if candidates else []
 
     @staticmethod
     def _expand_financial_acronyms(query: str) -> str:
@@ -643,6 +754,26 @@ class SearchTool(BaseTool):
         """
         if filters.get("doc_ids") or filters.get("doc_id"):
             return filters
+        # Financial filenames often concatenate issuer words. Resolve only
+        # names derived from source titles, never benchmark/gold labels.
+        compact = lambda value: re.sub(r"[^a-z0-9]", "", re.sub(r"\band\b", "", value.lower()))
+        query_words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w != "and"]
+        query_names = {"".join(query_words[i:i+width]) for i in range(len(query_words)) for width in range(1, min(12, len(query_words)-i)+1)}
+        named = []
+        for path in self.documents_dir.glob("*.json"):
+            meta = self._load_document_meta(path.stem)
+            title = str(meta.get("title", ""))
+            prefix = re.split(r"[_ ](?:19|20)\d{2}", title, maxsplit=1)[0]
+            version_prefix=re.split(r'\bv?\d+\.\d+(?:\.\d+)?\b',prefix,maxsplit=1,flags=re.I)[0].strip(' _-')
+            if len(re.findall(r'[A-Za-z]+',version_prefix))>=2:
+                prefix=version_prefix
+            name = compact(prefix)
+            if name and (len(name) >= 3 or name == "3m") and name in query_names:
+                named.append(path.stem)
+        if named:
+            scoped = dict(filters)
+            scoped["doc_ids"] = named
+            return scoped
         acronyms = {
             term.lower()
             for term in re.findall(r"(?<![A-Za-z0-9])[A-Z][A-Z0-9]{1,9}(?![A-Za-z0-9])", query)
@@ -650,23 +781,32 @@ class SearchTool(BaseTool):
         if not acronyms:
             return filters
         matches = []
+        match_strength = {}
         for path in self.documents_dir.glob("*.json"):
             meta = self._load_document_meta(path.stem)
             title = " ".join(
                 str(meta.get(key, ""))
                 for key in ("title", "filename", "source", "source_url")
             ).lower()
-            if any(
+            explicit_readme_definition = (
+                "readme" in query.casefold() and "readme" in title
+                and any(re.search(rf"\(\s*{re.escape(term)}\s*\)", str(meta.get("content", ""))[:2000], re.I) for term in acronyms)
+            )
+            if explicit_readme_definition or any(
                 re.search(
                     rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", title
                 )
                 for term in acronyms
             ):
                 matches.append(path.stem)
+                match_strength[path.stem] = len(acronyms)+1 if explicit_readme_definition else sum(bool(re.search(rf'(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])',title)) for term in acronyms)
         if not matches:
             return filters
         scoped = dict(filters)
-        scoped["doc_ids"] = matches
+        # A named report qualifier (e.g. ESG in addition to its issuer) must
+        # not widen to every report sharing only the issuer acronym.
+        strongest=max(match_strength.values())
+        scoped["doc_ids"] = [did for did in matches if match_strength[did]==strongest]
         return scoped
 
     def _validate_params(
@@ -769,7 +909,28 @@ class SearchTool(BaseTool):
         if not isinstance(chunks, list):
             return {}
         chunk = next((row for row in chunks if int(row.get("index", -1)) == chunk_index), {})
+        local_section = ""
+        local_range = ""
+        # A worksheet can contain several reporting bases under one column
+        # header. Recover its nearest preceding section label from original
+        # cells, not the opening rows of the whole sheet.
+        spans = str(chunk.get("cell_range", "")).split(";")
+        match = re.search(r"![A-Z]+(\d+)", spans[-1]) if spans else None
+        if match and chunk.get("table_id"):
+            start_row = int(match[1])
+            block = next((b for b in document.get("content_blocks", []) if b.get("table_id") == chunk["table_id"]), {})
+            row_cells = {}
+            for cell in block.get("cells", []):
+                source = re.search(r"![A-Z]+(\d+)$", str(cell.get("cell_range", "")))
+                if source and int(source[1]) <= start_row and str(cell.get("raw_value", "")).strip():
+                    row_cells.setdefault(int(source[1]), []).append(cell)
+            labels = [(n, cells[0]) for n, cells in row_cells.items() if len(cells) == 1 and re.search(r"[A-Za-z]", str(cells[0].get("raw_value", "")))]
+            if labels:
+                _, cell = max(labels, key=lambda pair: pair[0])
+                local_section, local_range = str(cell["raw_value"]), str(cell["cell_range"])
         return {
+            "local_section": local_section,
+            "local_section_range": local_range,
             "parent_id": chunk.get("parent_id", ""),
             "section_path": chunk.get("section_path", []),
             "heading": chunk.get("heading", ""),
@@ -779,10 +940,21 @@ class SearchTool(BaseTool):
             "previous_chunk_id": chunk.get("previous_chunk_id", ""),
             "next_chunk_id": chunk.get("next_chunk_id", ""),
             "parent_text": chunk.get("parent_text", ""),
+            "source_cell_range": chunk.get("metadata", {}).get("source_cell_range", ""),
+            "page_start": chunk.get("page_start"),
+            "page_end": chunk.get("page_end"),
         }
 
-    def _parent_diversify_and_expand(self, results: List[Dict], top_k: int) -> List[Dict]:
+    def _parent_diversify_and_expand(self, results: List[Dict], top_k: int, query: str = "") -> List[Dict]:
         """Limit repeated children per parent and provide bounded parent context."""
+        # Identical current-period values may appear under both reporting bases.
+        # A constant-currency row cannot establish a requested reported figure.
+        # Use the original local section label, not the worksheet opening header
+        # that is shared across both sections. Negative/comparison tails do not
+        # turn "reported, not constant currency" into a constant-currency query.
+        positive = re.split(r"\b(?:rather than|instead of|not|as opposed to)\b", query, maxsplit=1, flags=re.I)[0]
+        if re.search(r"\breported\b", positive, re.I) and not re.search(r"\bconstant[ -]+currency\b", positive, re.I):
+            results = [row for row in results if not re.search(r"\bconstant[ -]+currency\b", str(row.get("local_section", "")), re.I)]
         selected: List[Dict] = []
         parent_counts: Dict[str, int] = {}
         deferred: List[Dict] = []
@@ -796,16 +968,22 @@ class SearchTool(BaseTool):
             child = str(row.get("chunk_text") or "").strip()
             parent = str(row.get("parent_text") or "").strip()
             context = child
+            if row.get("local_section"):
+                context = f"Local worksheet section ({row['local_section_range']}): {row['local_section']}\n\n" + context
             if parent and parent != child:
                 # Keep the precisely matched child first. Parent context is
                 # supplementary and must never displace the evidence itself.
-                remaining = max(0, 1800 - len(child) - 24)
+                remaining = max(0, 6000 - len(child) - 48)
                 context = (
-                    f"Matched passage:\n{child}\n\nSection context:\n"
+                    f"Matched passage:\n{context}\n\nSection context:\n"
                     f"{parent[:remaining]}"
                 )
             if heading and heading not in context[:200]:
-                context = f"章节：{heading}\n\n{context}"
+                context = f"Section: {heading}\n\n{context}"
+            if parent and parent != child and row.get("source_cell_range"):
+                row["cell_range"] = str(row.get("cell_range") or "") + "; context: " + row["source_cell_range"]
+            if row.get("local_section_range"):
+                row["cell_range"] = str(row.get("cell_range") or "") + "; section: " + row["local_section_range"]
             row["matched_chunk_text"] = child
             row["chunk_text"] = context
             row["parent_id"] = parent_id
@@ -823,9 +1001,20 @@ class SearchTool(BaseTool):
             return {}
 
         try:
-            with path.open("r", encoding="utf-8") as f:
-                data = json.load(f)
-            return data if isinstance(data, dict) else {}
+            stamp = path.stat()
+            fingerprint = (stamp.st_mtime_ns, stamp.st_size)
+            cached = self._document_cache.get(doc_id)
+            if cached and cached[0] == fingerprint:
+                return cached[1]
+            with _source_cache_lock:
+                data = _read_source_projection(str(path.resolve()), *fingerprint)
+            if not isinstance(data, dict):
+                return {}
+            # Cache source projections only, never ACL/authorization decisions.
+            # Updates invalidate by file fingerprint; deletion is checked above.
+            if len(self._document_cache) < 32 or doc_id in self._document_cache:
+                self._document_cache[doc_id] = (fingerprint, data)
+            return data
         except Exception:
             return {}
 

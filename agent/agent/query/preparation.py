@@ -159,6 +159,6 @@ class QueryPreparationAnalyzer:
             "compares must produce separately labeled tasks. Return at most four "
             "unique sub_tasks. For a simple request return an empty sub_tasks list. "
             "Supported filter keys are doc_id, doc_ids, space, doc_type; never "
-            "infer unstated filters. "
+            "infer unstated filters. Never invent document IDs from company names or filenames. "
             + intent_instruction
         )

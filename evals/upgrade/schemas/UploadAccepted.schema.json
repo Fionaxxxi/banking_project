@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "knowledge.upload.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "document_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Document Id",
+      "type": "string"
+    },
+    "document_version_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Document Version Id",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "job_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "status": {
+      "const": "queued",
+      "title": "Status",
+      "type": "string"
+    },
+    "content_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "duplicate_of": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Duplicate Of"
+    }
+  },
+  "required": [
+    "schema_version",
+    "document_id",
+    "document_version_id",
+    "version",
+    "job_id",
+    "status",
+    "content_hash",
+    "duplicate_of"
+  ],
+  "title": "UploadAccepted",
+  "type": "object"
+}

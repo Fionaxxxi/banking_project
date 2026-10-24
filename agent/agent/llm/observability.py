@@ -16,6 +16,7 @@ class LLMCallMetric:
 @dataclass
 class LLMCallMetrics:
     calls: list[LLMCallMetric] = field(default_factory=list)
+    provider_usage: list[dict] = field(default_factory=list)
 
     def record(self, stage: str, elapsed_ms: float, success: bool) -> None:
         self.calls.append(LLMCallMetric(stage, round(elapsed_ms, 2), success))
@@ -37,6 +38,13 @@ class LLMCallMetrics:
             "failure_count": sum(not call.success for call in self.calls),
             "total_ms": round(sum(call.elapsed_ms for call in self.calls), 2),
             "by_stage": by_stage,
+            "provider_usage": {
+                "successful_transport_responses": len(self.provider_usage),
+                "usage_reported_responses": sum(bool(row) for row in self.provider_usage),
+                **{key: sum(row[key] for row in self.provider_usage if key in row)
+                   if any(key in row for row in self.provider_usage) else None
+                   for key in ('prompt_tokens','completion_tokens','total_tokens')},
+            },
         }
 
 
@@ -59,6 +67,22 @@ def clear_llm_metrics(token: Token) -> None:
     _CURRENT_METRICS.reset(token)
 
 
+def record_provider_usage(usage: Any) -> None:
+    """Keep numeric provider counters only; absent usage remains unknown.
+
+    Called at the transport leader, so coalesced followers never double-count
+    the same provider response. Logical call totals are recorded separately.
+    """
+    metrics=_CURRENT_METRICS.get()
+    if metrics is None:return
+    safe={}
+    if isinstance(usage,dict):
+        for key in ('prompt_tokens','completion_tokens','total_tokens'):
+            value=usage.get(key)
+            if type(value) is int and value>=0:safe[key]=value
+    metrics.provider_usage.append(safe)
+
+
 class ObservedLLM(BaseLLM):
     """Record request-local latency without logging prompts or credentials."""
 
@@ -67,6 +91,9 @@ class ObservedLLM(BaseLLM):
         self.stage = stage
 
     def generate(self, prompt: str) -> str:
+        from agent.knowledge.runtime import check
+        from agent.llm.llm_client import LLMClient
+        if not isinstance(self.llm,LLMClient):check()
         started = time.perf_counter()
         success = False
         try:
@@ -77,6 +104,9 @@ class ObservedLLM(BaseLLM):
             self._record(started, success)
 
     def chat(self, messages: list[dict], tools: list[dict] = None, **kwargs) -> dict:
+        from agent.knowledge.runtime import check
+        from agent.llm.llm_client import LLMClient
+        if not isinstance(self.llm,LLMClient):check()
         started = time.perf_counter()
         success = False
         try:

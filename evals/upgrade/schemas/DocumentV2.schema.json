@@ -1,0 +1,212 @@
+{
+  "$defs": {
+    "Region": {
+      "additionalProperties": false,
+      "properties": {
+        "page_number": {
+          "minimum": 1,
+          "title": "Page Number",
+          "type": "integer"
+        },
+        "bbox": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        }
+      },
+      "required": [
+        "page_number",
+        "bbox"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "tenant_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "knowledge_base_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Knowledge Base Id",
+          "type": "string"
+        },
+        "source_scope": {
+          "enum": [
+            "enterprise",
+            "personal",
+            "attachment"
+          ],
+          "title": "Source Scope",
+          "type": "string"
+        },
+        "owner_user_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner User Id"
+        },
+        "document_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "document_version_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Document Version Id",
+          "type": "string"
+        },
+        "content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At Ms"
+        },
+        "attachment_context_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attachment Context Id"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "knowledge_base_id",
+        "source_scope",
+        "document_id",
+        "document_version_id",
+        "content_hash"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "knowledge.document.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceRef"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "uploaded",
+        "validating",
+        "parsing",
+        "quality_review",
+        "chunking",
+        "indexing",
+        "ready",
+        "active",
+        "needs_review",
+        "failed",
+        "cancelled",
+        "stale",
+        "deleted"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "parse_run_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Parse Run Id",
+      "type": "string"
+    },
+    "projection_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Projection Hash",
+      "type": "string"
+    },
+    "display_text": {
+      "title": "Display Text",
+      "type": "string"
+    },
+    "index_text": {
+      "title": "Index Text",
+      "type": "string"
+    },
+    "structured_data": {
+      "additionalProperties": true,
+      "title": "Structured Data",
+      "type": "object"
+    },
+    "location_status": {
+      "enum": [
+        "available",
+        "unavailable"
+      ],
+      "title": "Location Status",
+      "type": "string"
+    },
+    "source_regions": {
+      "items": {
+        "$ref": "#/$defs/Region"
+      },
+      "title": "Source Regions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "source",
+    "version",
+    "status",
+    "parse_run_id",
+    "projection_hash",
+    "display_text",
+    "index_text",
+    "structured_data",
+    "location_status",
+    "source_regions"
+  ],
+  "title": "DocumentV2",
+  "type": "object"
+}

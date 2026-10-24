@@ -32,7 +32,7 @@ export async function createAgentHeaders(event: HTTPEvent, requireAdmin = false)
   const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
   const payload = base64Url(JSON.stringify({
     sub: identity.userId, tenant_id: identity.tenantId,
-    roles: identity.isAdmin ? ['admin'] : ['analyst'],
+    roles: identity.isAdmin ? ['admin', 'web_session'] : ['analyst', 'web_session'],
     permissions: identity.isAdmin ? ['*'] : ['read', 'search', 'research'],
     policy_version: 'v1', iss: process.env.JWT_ISSUER, aud: process.env.JWT_AUDIENCE,
     iat: now, exp: now + 300
@@ -48,7 +48,7 @@ export function createServiceAgentHeaders(): Record<string, string> {
   const now = Math.floor(Date.now() / 1000)
   const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
   const payload = base64Url(JSON.stringify({
-    sub: 'web-service', tenant_id: process.env.WEB_TENANT_ID || 'default', roles: ['service'],
+    sub: 'web-service', tenant_id: process.env.WEB_TENANT_ID || 'default', roles: ['service', 'web_session'],
     permissions: ['read', 'search', 'research'], policy_version: 'v1',
     iss: process.env.JWT_ISSUER, aud: process.env.JWT_AUDIENCE, iat: now, exp: now + 300
   }))

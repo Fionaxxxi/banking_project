@@ -3,6 +3,7 @@ import { defineHandler, HTTPError } from 'nitro'
 import { getValidatedRouterParams } from 'nitro/h3'
 import { useDrizzle, tables, eq } from '../../../utils/drizzle'
 import { loadTopicFromDisk, getTopicDocumentsFromDisk } from '../../../utils/topicStorage'
+import { topicSourceDocumentIds } from '../../../utils/topicAccess'
 
 export default defineHandler(async (event) => {
   const { id } = await getValidatedRouterParams(event, z.object({
@@ -26,12 +27,13 @@ export default defineHandler(async (event) => {
   // Read latest soul.md and topic_info from data-persistence layer folder on disk
   const diskData = loadTopicFromDisk(id)
   const diskDocs = getTopicDocumentsFromDisk(id)
+  const approved = await topicSourceDocumentIds(id)
 
   return {
     ...topic,
     soulContent: diskData?.soulContent || topic.soulContent,
     weightMode: diskData?.topicInfo?.weightMode || topic.weightMode,
     tags: diskData?.topicInfo?.tags || topic.tags || [],
-    documents: diskDocs.length ? diskDocs : topic.documents
+    documents: (diskDocs.length ? diskDocs : topic.documents).filter(document=>approved.has(document.docId))
   }
 })

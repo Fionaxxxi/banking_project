@@ -9,6 +9,13 @@ export interface ChunkCitation {
   source_url?: string
   chunk_text?: string
   score?: number
+  page_start?: number | null
+  page_end?: number | null
+  table_id?: string
+  cell_range?: string
+  source_regions?: { page_number: number, bbox: number[] }[]
+  source?: { document_version_id: string }
+  dependency?: { artifact_id: string }
 }
 
 const props = defineProps<{
@@ -32,13 +39,16 @@ const dedupedDocs = computed(() => {
 })
 
 function sourceHref(citation: ChunkCitation) {
-  const url = citation.source_url || ''
-  if (/^https?:\/\//i.test(url) && !url.startsWith('https://local-document')) {
-    return url
+  if (citation.source_regions?.length && citation.source) return `/source-viewer?${new URLSearchParams({ document: citation.doc_id, version: citation.source.document_version_id, chunk: citation.chunk_id, artifact: citation.dependency?.artifact_id || '' })}`
+  const location = Number.isInteger(citation.page_start) && (citation.page_start || 0) > 0
+    ? `#page=${citation.page_start}` : ''
+  if (citation.source && /^\/api\/knowledge\/documents\/[a-zA-Z0-9_-]+\/versions\/[a-zA-Z0-9_-]+\/source$/.test(citation.source_url || '')) return citation.source_url + location
+  if (citation.source) return ''
+  if (citation.doc_id) {
+    return `/api/documents/${encodeURIComponent(citation.doc_id)}/source${location}`
   }
-  return citation.doc_id
-    ? `/api/documents/${encodeURIComponent(citation.doc_id)}/source`
-    : ''
+  const url = citation.source_url || ''
+  return /^https?:\/\//i.test(url) ? url : ''
 }
 </script>
 

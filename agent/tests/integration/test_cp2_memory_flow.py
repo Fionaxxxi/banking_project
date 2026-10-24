@@ -21,8 +21,9 @@ def isolate_query_understanding_mode_from_local_env(monkeypatch) -> None:
 
 
 class InspectingLLM:
-    def __init__(self, answers: list[str]) -> None:
+    def __init__(self, answers: list[str], *, intent: str = "knowledge_qa") -> None:
         self.answers = list(answers)
+        self.intent = intent
         self.messages_seen: list[list[dict[str, Any]]] = []
 
     def generate(self, prompt: str) -> str:
@@ -35,7 +36,7 @@ class InspectingLLM:
                 "role": "assistant",
                 "content": json.dumps(
                     {
-                        "intent": "knowledge_qa",
+                        "intent": self.intent,
                         "confidence": 1.0,
                         "is_follow_up": False,
                         "is_clarification_reply": False,
@@ -74,7 +75,9 @@ class InspectingLLM:
 
 def test_same_session_history_is_injected_but_other_sessions_are_isolated() -> None:
     memory = InMemoryConversationMemory(max_messages=10)
-    llm = InspectingLLM(["第一次回答", "第二次回答", "新会话回答"])
+    # This test has no retrieval tools: exercise conversation memory with the
+    # explicit direct-chat policy rather than bypassing knowledge evidence.
+    llm = InspectingLLM(["第一次回答", "第二次回答", "新会话回答"], intent="casual_chat")
     agent = Agent(llm=llm, tools=[], memory=memory)
 
     first = agent.chat(ChatRequest(query="第一个问题", session_id="session-a"))
@@ -92,17 +95,30 @@ def test_same_session_history_is_injected_but_other_sessions_are_isolated() -> N
 
 def test_missing_session_id_does_not_read_or_write_memory() -> None:
     memory = InMemoryConversationMemory()
-    llm = InspectingLLM(["第一次回答", "第二次回答"])
+    llm = InspectingLLM(["第一次回答", "第二次回答"], intent="casual_chat")
     agent = Agent(llm=llm, tools=[], memory=memory)
 
-    agent.chat(ChatRequest(query="无会话问题"))
-    agent.chat(ChatRequest(query="第二个无会话问题"))
+    first = agent.chat(ChatRequest(query="无会话问题"))
+    second = agent.chat(ChatRequest(query="第二个无会话问题"))
+    assert first.status == second.status == StatusCode.SUCCESS
 
     assert all(
         message.get("content") != "无会话问题"
         for message in llm.messages_seen[1]
     )
     assert memory.get_messages("unused-session") == []
+
+
+def test_unsupported_knowledge_answer_is_not_saved_as_successful_memory() -> None:
+    memory = InMemoryConversationMemory()
+    llm = InspectingLLM(["invented revenue 1250000000 USD"])
+    agent = Agent(llm=llm, tools=[], memory=memory)
+    result = agent.chat(ChatRequest(query="查询合成报表收入", session_id="no-evidence"))
+    assert result.status == StatusCode.NO_RELEVANT_CONTEXT
+    assert result.answer == ""
+    assert result.citations == []
+    assert all("invented revenue" not in message.get("content", "")
+               for message in memory.get_messages("no-evidence"))
 
 
 def test_clarification_question_is_saved_without_calling_llm_or_tools() -> None:

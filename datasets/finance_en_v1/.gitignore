@@ -1,0 +1,8 @@
+*
+!.gitignore
+!README.md
+!*.py
+!*manifest.json
+!*assets.json
+!evaluation/
+!repairs/

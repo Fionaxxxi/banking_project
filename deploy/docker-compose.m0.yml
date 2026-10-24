@@ -1,0 +1,73 @@
+# Isolated acceptance only. No production ports, volumes, secrets or model calls.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: m0_acceptance
+      POSTGRES_USER: m0_test
+      POSTGRES_PASSWORD: m0_synthetic_only
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U m0_test -d m0_acceptance"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  redis:
+    image: redis:7
+    command: [redis-server, --save, "", --appendonly, "no"]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  objects:
+    image: minio/minio:RELEASE.2025-07-23T15-54-02Z
+    command: [server, /data]
+    environment:
+      MINIO_ROOT_USER: m0_test_user
+      MINIO_ROOT_PASSWORD: m0_synthetic_only
+    tmpfs: [/data]
+  check:
+    image: deploy-agent:latest
+    entrypoint: [python, -m, pytest]
+    command:
+      - /workspace/eval/upgrade/test_real_services.py
+      - /workspace/agent/tests/integration/test_platform_postgres.py
+      - /workspace/agent/tests/integration/test_postgres_research_store.py
+      - /workspace/agent/tests/integration/test_research_distributed_runtime.py
+      - -q
+      - -p
+      - no:cacheprovider
+      - --basetemp=/tmp/m0-pytest
+      - --junitxml=/results/services-junit.xml
+    working_dir: /tmp
+    environment:
+      PYTHON_DOTENV_DISABLED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /workspace/agent:/workspace/data-persistence:/workspace/data-pipeline:/workspace/toolset:/workspace
+      M0_REAL_SERVICES: "1"
+      TEST_POSTGRES_DSN: postgresql://m0_test:m0_synthetic_only@postgres:5432/m0_acceptance
+      TEST_REDIS_URL: redis://redis:6379/0
+      M0_OBJECT_ENDPOINT: objects:9000
+      DATABASE_URL: ""
+      REDIS_URL: ""
+      AUTHZ_STORE_BACKEND: sqlite
+      AUTHZ_DB_PATH: /tmp/m0-authz.sqlite3
+      CHAT_STORE_BACKEND: sqlite
+      MEMORY_STORE_BACKEND: sqlite
+      RESEARCH_DB_PATH: /tmp/m0-research.sqlite3
+      DOCUMENT_INGESTION_MODE: sync
+      JWT_SECRET: m0-synthetic-test-secret-0000000000000000
+      LLM_API_KEY: ""
+      OPENAI_API_KEY: ""
+    volumes:
+      - ..:/workspace:ro
+      - ${M0_REPORT_DIR:?M0_REPORT_DIR must be a new acceptance directory}:/results
+    tmpfs: [/workspace/data-persistence/data]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      objects: {condition: service_started}
+networks:
+  default:
+    internal: true

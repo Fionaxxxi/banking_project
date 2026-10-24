@@ -1,0 +1,9 @@
+FROM deploy-web:latest
+WORKDIR /app
+COPY web/src ./src
+COPY web/server ./server
+COPY web/shared ./shared
+COPY web/public ./public
+COPY web/vite.config.ts web/tsconfig*.json web/index.html ./
+RUN ./node_modules/.bin/vite build
+CMD ["node", ".output/server/index.mjs"]

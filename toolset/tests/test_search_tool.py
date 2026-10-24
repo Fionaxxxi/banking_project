@@ -6,6 +6,38 @@ from pathlib import Path
 from tool_layer import RetrievalError, RetrievalParameterError, SearchTool
 
 
+def test_version_metadata_priority_uses_body_not_curated_title():
+    rules={'chunk_id':'rules','title':'Validation Workbook v2.7.1 May 2025','chunk_text':'Framework version code: stats; rule IO.01.01.01'}
+    note={'chunk_id':'note','chunk_text':'| Validation Workbook 2.7.1 - May 2025 |'}
+    assert SearchTool._version_metadata_passages('What version and month appear in the workbook title?',[rules,note])==[note]
+    assert SearchTool._version_metadata_passages('What is the rule tolerance margin?',[rules,note])==[]
+    assert SearchTool._version_metadata_passages('What version is in the document title?',[rules])==[]
+    assert SearchTool._version_metadata_passages('What framework version code applies to rule IO_v0003 in the workbook?',[rules,note])==[]
+
+
+def test_version_cell_expansion_is_bounded_to_returned_documents(monkeypatch):
+    tool=SearchTool.__new__(SearchTool)
+    loaded=[]
+    def document(did):
+        loaded.append(did)
+        return {'title':'Curated title v9.9.9','chunks':[
+            {'index':0,'chunk_id':'rules','text':'Framework version code stats'},
+            {'index':1,'chunk_id':'notes','text':'Source workbook v2.3.4 - June 2025'}]}
+    monkeypatch.setattr(tool,'_load_document_meta',document)
+    monkeypatch.setattr(tool,'_normalize_results',lambda rows,*args:rows)
+    rows=tool._source_version_candidates('What version and month appear in the workbook title?',
+        [{'doc_id':'allowed','score':.9,'chunk_text':'Rule body'}])
+    assert loaded==['allowed'] and [r['chunk_id'] for r in rows]==['notes']
+    assert 'v9.9.9' not in rows[0]['chunk_text']
+    assert tool._source_version_candidates('What is the workbook framework version code for IO_v0003?',[])==[]
+
+
+def test_title_only_version_evidence_guard_preserves_mixed_financial_questions():
+    assert SearchTool._is_title_metadata_only_query('What version and month are in the workbook title?')
+    assert not SearchTool._is_title_metadata_only_query('What version and revenue appear on the report cover?')
+    assert not SearchTool._is_title_metadata_only_query('What framework version code applies to IO_v0003 in this workbook title?')
+
+
 class FakeBackend:
     def __init__(self):
         self.calls = []

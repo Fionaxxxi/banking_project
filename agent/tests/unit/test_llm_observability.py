@@ -56,3 +56,19 @@ def test_observer_records_failure_without_swallowing_exception() -> None:
 
 def test_metrics_are_empty_outside_request_context() -> None:
     assert snapshot_llm_metrics()["call_count"] == 0
+
+
+def test_provider_usage_preserves_unknowns_and_excludes_non_numeric_fields():
+    from agent.llm.observability import record_provider_usage
+    token=start_llm_metrics()
+    try:
+        record_provider_usage(None)
+        empty=snapshot_llm_metrics()['provider_usage']
+        assert empty['prompt_tokens'] is None and empty['usage_reported_responses']==0
+        record_provider_usage({'prompt_tokens':120,'completion_tokens':40,'total_tokens':160,'secret':'excluded'})
+        record_provider_usage({'prompt_tokens':True,'completion_tokens':-1,'total_tokens':'300'})
+        observed=snapshot_llm_metrics()['provider_usage']
+        assert observed=={'successful_transport_responses':3,'usage_reported_responses':1,
+                         'prompt_tokens':120,'completion_tokens':40,'total_tokens':160}
+        assert 'secret' not in str(snapshot_llm_metrics())
+    finally:clear_llm_metrics(token)

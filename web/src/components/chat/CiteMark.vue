@@ -2,6 +2,8 @@
 import { inject, computed, ref, nextTick } from 'vue'
 import type { ComputedRef } from 'vue'
 import type { ChunkCitation } from './tool/Sources.vue'
+import { $fetch } from 'ofetch'
+import { useCsrf } from '../../composables/useCsrf'
 
 const props = defineProps<{
   index: string | number
@@ -12,8 +14,14 @@ const citationMap = inject<ComputedRef<Map<number, ChunkCitation>>>('ragCitation
 const citation = computed(() =>
   citationMap?.value?.get(Number(props.index)) ?? null
 )
+const sourceViewerHref = computed(() => {
+  const c = citation.value
+  return c?.source ? `/source-viewer?${new URLSearchParams({ document: c.doc_id, version: c.source.document_version_id, chunk: c.chunk_id, artifact: c.dependency?.artifact_id || '' })}` : ''
+})
 
 const visible = ref(false)
+const checking = ref(false), unavailable = ref(false)
+const { csrf, headerName } = useCsrf()
 const anchorRef = ref<HTMLElement | null>(null)
 const tooltipRef = ref<HTMLElement | null>(null)
 const tooltipStyle = ref({ top: '0px', left: '0px' })
@@ -52,6 +60,15 @@ async function show() {
     closeTimeout = null
   }
   visible.value = true
+  if (citation.value?.source) {
+    checking.value = true; unavailable.value = false
+    try {
+      const identity = citation.value.dependency?.artifact_id
+      if (!identity) throw new Error('Source unverified')
+      await $fetch('/api/knowledge/artifacts/check', { method: 'POST', headers: { [headerName]: csrf() }, body: { artifact_ids: [identity] } })
+    } catch { unavailable.value = true }
+    finally { checking.value = false }
+  }
   await nextTick()
   calculatePosition()
 }
@@ -111,8 +128,9 @@ function keepOpen() {
           </span>
         </div>
         <!-- Scrollable content -->
+        <a v-if="!checking && !unavailable && citation.source_regions?.length && citation.source" class="mx-3 block text-xs underline" :href="sourceViewerHref" target="_blank" rel="noopener">查看原文定位</a>
         <div class="p-3 text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed max-h-72 overflow-y-auto whitespace-pre-wrap select-text cite-scroll-container">
-          {{ citation.chunk_text || '（暂无摘要）' }}
+          {{ checking ? '正在核验来源…' : unavailable ? '来源已更新、删除或不再可访问。' : citation.chunk_text || '（暂无摘要）' }}
         </div>
       </div>
     </Transition>

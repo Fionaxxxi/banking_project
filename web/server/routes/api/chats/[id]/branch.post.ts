@@ -5,6 +5,7 @@ import { useUserSession } from '../../../../utils/session'
 import { useDrizzle, tables, eq } from '../../../../utils/drizzle'
 import { generateTopicTitle, generateInitialSoul } from '../../../../utils/soul'
 import { copyChatCitationsToTopic } from '../../../../utils/topicStorage'
+import { verifyMessageSources } from '../../../../utils/sourceProof'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -35,14 +36,20 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Parent chat not found' })
   }
 
+  if (parentChat.userId !== (session.data.user?.id || session.id!)) {
+    throw new HTTPError({ statusCode: 404, statusMessage: 'Parent chat not found' })
+  }
+
   const selPrefix = (selectedText || '').trim()
+  await verifyMessageSources(event, parentChat.messages)
+  const privateSources = parentChat.messages.some(message => message.role === 'assistant' && (message.parts as any[])?.some(part => part.type === 'data-source-proof' && part.data?.sources?.some((source:any) => source.source_scope !== 'enterprise')))
   const qPart = (initialQuery || '').trim()
   const rawTitle = selPrefix ? (qPart ? `${selPrefix}: ${qPart}` : selPrefix) : (qPart || parentChat.title || '分支探讨')
   const branchTitle = rawTitle.length > 25 ? rawTitle.slice(0, 25) + '...' : rawTitle
 
   // Ensure parent chat has a topic, or create topic space
-  let topicId = parentChat.topicId
-  if (!topicId) {
+  let topicId = privateSources ? null : parentChat.topicId
+  if (!topicId && !privateSources) {
     const [newTopic] = await db.insert(tables.topics).values({
       title: parentChat.title || '话题项目',
       mainChatId: parentChat.id,
@@ -76,18 +83,13 @@ export default defineHandler(async (event) => {
     parentMessageId: parentMessageId || null
   }).returning()
 
-  // Insert all passed conversation messages (both questions and assistant AI answers)
-  if (messages && messages.length > 0) {
-    for (const msg of messages) {
-      const msgParts = msg.parts && msg.parts.length > 0
-        ? msg.parts
-        : [{ type: 'text', text: msg.text || '' }]
-
-      await db.insert(tables.messages).values({
-        chatId: branchChat.id,
-        role: msg.role === 'user' ? 'user' : 'assistant',
-        parts: msgParts
-      })
+  // Copy canonical persisted messages; browser-supplied answers are untrusted.
+  if (parentChat.messages.length > 0) {
+    const canonical = [...parentChat.messages].sort((a, b) => Number(a.createdAt) - Number(b.createdAt))
+    const boundary = parentMessageId ? canonical.findIndex(message => message.id === parentMessageId) : canonical.length - 1
+    if (boundary < 0) throw new HTTPError({ statusCode: 404, statusMessage: 'Parent message not found' })
+    for (const msg of canonical.slice(0, boundary + 1)) {
+      await db.insert(tables.messages).values({ chatId: branchChat.id, role: msg.role, parts: msg.parts })
     }
   } else if (initialQuery) {
     await db.insert(tables.messages).values({

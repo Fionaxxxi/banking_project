@@ -3,7 +3,7 @@ PDF 解析器：使用 PyMuPDF 提取文本、表格和结构信息。
 
 特性:
 - 表格提取：page.find_tables() → Markdown 表格
-- 页眉页脚去除：按 y 坐标过滤（上下各 15%）
+- 原生文字保留：包含边缘正文及表格提取未覆盖的内容
 - 标题检测：基于字体大小和加粗的启发式推断（PDF 无语义标题信息）
 - 结构保留：输出 ContentBlock 列表 + 渲染 Markdown
 """
@@ -33,8 +33,8 @@ class PDFParser(BaseParser):
         for page in pdf_doc:
             page_number = page.number + 1
             page_height = page.rect.height
-            header_y = page_height * HEADER_FOOTER_RATIO
-            footer_y = page_height * (1 - HEADER_FOOTER_RATIO)
+            # Edge content can contain company identity and financial rows.
+            # Preserve it until a repeated-header classifier can prove it is noise.
 
             # 1. 提取表格区域（用于后续排除文本块中的表格文字）
             tables = page.find_tables()
@@ -58,13 +58,9 @@ class PDFParser(BaseParser):
                 bbox = block["bbox"]
                 y_mid = (bbox[1] + bbox[3]) / 2
 
-                # 跳过页眉/页脚区域
-                if y_mid < header_y or y_mid > footer_y:
-                    continue
-
-                # 跳过与表格重叠的文本块
-                if self._overlaps_any_table(bbox, table_regions):
-                    continue
+                # A table bounding box is not proof that its extractor retained
+                # every overlapping native span. Keep native text as a lossless
+                # fallback alongside the structured table representation.
 
                 cb = self._block_to_content_block(block)
                 if cb:
@@ -79,11 +75,13 @@ class PDFParser(BaseParser):
                                 body_font_sizes.append(size)
 
             # 3. 提取表格内容块（用表格顶部作为 y 位置）
-            for table in tables:
+            for table_index, table in enumerate(tables):
                 cb = self._table_to_content_block(table)
                 if cb:
                     cb.page_number = page_number
-                    for cell in cb.cells:
+                    cb.table_id = f"page:{page_number}:table:{table_index}"
+                    for cell_index, cell in enumerate(cb.cells):
+                        cell.cell_id = f"{cb.table_id}:cell:{cell_index}"
                         cell.page_number = page_number
                         cell.source_ref = f"page:{page_number}:{cell.cell_range}"
                     try:
@@ -152,6 +150,8 @@ class PDFParser(BaseParser):
         font_name = ""
 
         for line in block.get("lines", []):
+            if text_parts:
+                text_parts.append("\n")
             for span in line.get("spans", []):
                 text_parts.append(span.get("text", ""))
                 size = span.get("size", 0)
@@ -217,12 +217,12 @@ class PDFParser(BaseParser):
             if not extracted or len(extracted) == 0:
                 return None
             # 首行作表头
-            headers = [str(c or "") for c in extracted[0]]
-            body = [[str(c or "") for c in row] for row in extracted[1:]]
+            headers = [str(c) if c is not None else "" for c in extracted[0]]
+            body = [[str(c) if c is not None else "" for c in row] for row in extracted[1:]]
             if not body:
-                body = [[str(c or "") for c in row] for row in extracted]
+                body = [[str(c) if c is not None else "" for c in row] for row in extracted]
                 headers = []
-            cells = [CellIR(cell_id=f"page-table:{id(table)}:{r}:{c}", row_index=r, column_index=c, row_key=body[r-1][0] if r > 0 and body else "", column_key=headers[c] if c < len(headers) else "", raw_value=value, normalized_value=value, cell_range=f"{r},{c}") for r, row in enumerate(extracted[1:], 1) for c, value in enumerate(row)]
+            cells = [CellIR(cell_id=f"page-table:{id(table)}:{r}:{c}", row_index=r, column_index=c, row_key=body[r-1][0] if r > 0 and body else "", column_key=headers[c] if c < len(headers) else "", raw_value=str(value) if value is not None else "", normalized_value=str(value) if value is not None else "", cell_range=f"{r},{c}") for r, row in enumerate(extracted[1:], 1) for c, value in enumerate(row)]
             return ContentBlock(
                 block_type=BlockType.TABLE,
                 table_id=f"page-table:{id(table)}",

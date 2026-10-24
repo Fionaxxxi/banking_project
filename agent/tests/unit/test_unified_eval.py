@@ -115,6 +115,7 @@ def test_project_golden_dataset_matches_unified_contract() -> None:
 
 def test_temporary_eval_acl_is_explicit_and_fully_reversible(tmp_path: Path) -> None:
     store = unified_eval.PermissionStore(str(tmp_path / "authz.sqlite3"))
+    store.upsert_user(unified_eval.EVAL_SUBJECT, "Evaluator", tenant_id="default")
     cases = [{
         "id": "architecture",
         "expected_titles": ["API_CONTRACT"],

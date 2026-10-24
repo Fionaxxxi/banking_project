@@ -1,0 +1,254 @@
+[
+  {
+    "id": "state-flow-uploaded",
+    "input": {
+      "current": "uploaded",
+      "target": "validating",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-flow-validating",
+    "input": {
+      "current": "validating",
+      "target": "parsing",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-flow-parsing",
+    "input": {
+      "current": "parsing",
+      "target": "quality_review",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-flow-quality_review",
+    "input": {
+      "current": "quality_review",
+      "target": "chunking",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-flow-chunking",
+    "input": {
+      "current": "chunking",
+      "target": "indexing",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-flow-indexing",
+    "input": {
+      "current": "indexing",
+      "target": "ready",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-flow-ready",
+    "input": {
+      "current": "ready",
+      "target": "active",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-review",
+    "input": {
+      "current": "quality_review",
+      "target": "needs_review",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-reviewed",
+    "input": {
+      "current": "needs_review",
+      "target": "quality_review",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-stale-worker",
+    "input": {
+      "current": "ready",
+      "target": "active",
+      "expected_generation": 1,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": "version_conflict"
+  },
+  {
+    "id": "state-tombstone",
+    "input": {
+      "current": "ready",
+      "target": "active",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": true,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": "source_invalidated"
+  },
+  {
+    "id": "state-permission",
+    "input": {
+      "current": "ready",
+      "target": "active",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": false,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": "permission_denied"
+  },
+  {
+    "id": "state-quality",
+    "input": {
+      "current": "ready",
+      "target": "active",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": false,
+      "manifest_committed": true
+    },
+    "expected_error": "publication_not_ready"
+  },
+  {
+    "id": "state-manifest",
+    "input": {
+      "current": "ready",
+      "target": "active",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": false
+    },
+    "expected_error": "publication_not_ready"
+  },
+  {
+    "id": "state-resurrect",
+    "input": {
+      "current": "deleted",
+      "target": "uploaded",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": "invalid_state_transition"
+  },
+  {
+    "id": "state-skip-index",
+    "input": {
+      "current": "parsing",
+      "target": "active",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": "invalid_state_transition"
+  },
+  {
+    "id": "state-old-active",
+    "input": {
+      "current": "active",
+      "target": "stale",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  },
+  {
+    "id": "state-delete",
+    "input": {
+      "current": "active",
+      "target": "deleted",
+      "expected_generation": 2,
+      "current_generation": 2,
+      "authorized": true,
+      "tombstoned": false,
+      "quality_accepted": true,
+      "manifest_committed": true
+    },
+    "expected_error": null
+  }
+]

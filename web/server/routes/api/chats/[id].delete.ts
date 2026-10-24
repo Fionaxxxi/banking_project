@@ -1,8 +1,9 @@
-import { defineHandler } from 'nitro'
+import { defineHandler, HTTPError } from 'nitro'
 import { getValidatedRouterParams } from 'nitro/h3'
 import { useUserSession } from '../../../utils/session'
 import { useDrizzle, tables, eq, and } from '../../../utils/drizzle'
 import { z } from 'zod'
+import { createAgentHeaders,getAgentBaseUrl } from '../../../utils/agentClient'
 
 
 export default defineHandler(async (event) => {
@@ -14,8 +15,10 @@ export default defineHandler(async (event) => {
 
   const db = useDrizzle()
 
-  // Clear agent memory asynchronously (ignore network errors if Agent is offline)
-  fetch(`http://127.0.0.1:8000/api/chat/memory/${id}`, { method: 'DELETE' }).catch(() => {})
+  const owned=await db.query.chats.findFirst({where:and(eq(tables.chats.id,id),eq(tables.chats.userId,session.data.user?.id || session.id!))})
+  if(!owned)throw new HTTPError({statusCode:404,statusMessage:'Chat not found'})
+  const invalidated=await fetch(`${getAgentBaseUrl()}/api/chat/memory/${encodeURIComponent(id)}`, { method: 'DELETE',headers:await createAgentHeaders(event) })
+  if(!invalidated.ok)throw new HTTPError({statusCode:503,statusMessage:'会话记忆失效处理失败，请重试'})
 
   return await db.delete(tables.chats)
     .where(and(eq(tables.chats.id, id as string), eq(tables.chats.userId, session.data.user?.id || session.id!)))

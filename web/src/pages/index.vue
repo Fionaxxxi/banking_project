@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { $fetch } from 'ofetch'
 import { useChats } from '../composables/useChats'
 import { useCsrf } from '../composables/useCsrf'
+import { uploadKnowledgeDocument } from '../composables/uploadKnowledgeDocument'
 import { useUserSession } from '../composables/useUserSession'
 import Navbar from '../components/Navbar.vue'
 import AnswerModeSwitch from '../components/chat/AnswerModeSwitch.vue'
@@ -12,10 +13,12 @@ import RetrievalModeSelect from '../components/chat/RetrievalModeSelect.vue'
 const { fetchChats } = useChats()
 const { csrf, headerName } = useCsrf()
 const { user } = useUserSession()
+const toast = useToast()
 const input = ref('')
 const answerMode = ref<'chat' | 'deep_research'>('chat')
 const retrievalMode = ref<'hybrid' | 'vector' | 'bm25'>('hybrid')
 const loading = ref(false)
+const attachmentIds = ref<string[]>([])
 const router = useRouter()
 
 
@@ -42,6 +45,7 @@ async function createChat(prompt: string) {
     })
     await fetchChats()
     if (chat?.id) {
+      sessionStorage.setItem(`attachments:${chat.id}`, JSON.stringify(attachmentIds.value))
       router.push({
         path: `/chat/${chat.id}`,
         query: {
@@ -77,15 +81,21 @@ function triggerFileUpload() {
   fileInputRef.value?.click()
 }
 
-function handleFileUpload(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const content = e.target?.result as string
-    input.value = (input.value ? input.value + '\n\n' : '') + `[Attached: ${file.name}]\n${content.slice(0, 500)}`
+async function handleFileUpload(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (!file || loading.value) return
+  loading.value = true
+  try {
+    const uploaded = await uploadKnowledgeDocument(file, 'users', { [headerName]: csrf() })
+    attachmentIds.value.push(uploaded.attachment_id)
+    input.value = `${input.value ? input.value + '\n\n' : ''}[Source: ${uploaded.title}]\n`
+  } catch (error: any) {
+    toast.add({ title: '附件尚未就绪', description: error?.message || '附件上传失败', color: 'error' })
+  } finally {
+    loading.value = false
+    target.value = ''
   }
-  reader.readAsText(file)
 }
 
 const plusMenuItems = computed(() => [[
@@ -156,7 +166,7 @@ const plusMenuItems = computed(() => [[
         <input
           ref="fileInputRef"
           type="file"
-          accept=".txt,.md,.pdf,.docx,.json"
+          accept=".txt,.md,.pdf,.docx,.xlsx,.csv,.json"
           class="hidden"
           @change="handleFileUpload"
         >

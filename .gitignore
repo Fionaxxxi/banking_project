@@ -59,6 +59,7 @@ models/
 .impeccable/
 outputs/
 eval/reports/
+evals/upgrade/tmp/
 evals/financebench_open_source.jsonl
 ~$*.xlsx
 deploy/test-data/

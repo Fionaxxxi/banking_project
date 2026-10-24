@@ -1,0 +1,6 @@
+*
+!.gitignore
+!README.md
+!model_assets.json
+!reranker_assets.json
+!*.py

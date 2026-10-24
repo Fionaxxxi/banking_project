@@ -1,0 +1,52 @@
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.5
+    command: [etcd, -advertise-client-urls, http://etcd:2379, -listen-client-urls, http://0.0.0.0:2379, --data-dir, /etcd]
+    tmpfs: [/etcd]
+  objects:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    command: [minio, server, /data]
+    environment:
+      MINIO_ACCESS_KEY: m0_synthetic_user
+      MINIO_SECRET_KEY: m0_synthetic_password
+    tmpfs: [/data]
+  vectors:
+    image: milvusdb/milvus:v2.3.15
+    command: [milvus, run, standalone]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: objects:9000
+      MINIO_ACCESS_KEY_ID: m0_synthetic_user
+      MINIO_SECRET_ACCESS_KEY: m0_synthetic_password
+    tmpfs: [/var/lib/milvus]
+    depends_on: [etcd, objects]
+  web:
+    image: bank-agent-m0-web:current
+    environment:
+      AGENT_API_BASE: http://api:8000
+      TURSO_DATABASE_URL: file:/app/.data/m0-browser.sqlite.db
+      JWT_SECRET: m0-isolated-synthetic-only-secret-00000000000
+      JWT_ISSUER: m0
+      JWT_AUDIENCE: m0
+      SESSION_SECRET: m0-isolated-browser-session-secret-000000000000
+      WEB_TENANT_ID: m0-tenant
+      COOKIE_SECURE: "false"
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports: ["127.0.0.1:3301:3000"]
+    tmpfs: [/app/.data]
+  web-tenant2:
+    image: bank-agent-m0-web:current
+    environment:
+      AGENT_API_BASE: http://api:8000
+      TURSO_DATABASE_URL: file:/app/.data/m0-browser.sqlite.db
+      JWT_SECRET: m0-isolated-synthetic-only-secret-00000000000
+      JWT_ISSUER: m0
+      JWT_AUDIENCE: m0
+      SESSION_SECRET: m0-isolated-browser-session-secret-000000000000
+      WEB_TENANT_ID: m0-other
+      COOKIE_SECURE: "false"
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports: ["127.0.0.1:3302:3000"]
+    tmpfs: [/app/.data]

@@ -34,7 +34,9 @@ class QueryPreparationGate:
             return False
         if cls._has_conversation_history(history):
             return False
-        if not normalized or len(normalized) > 160 or normalized.count("?") > 1:
+        # Standalone factual questions can include source, unit and citation
+        # instructions; those do not by themselves require a remote rewrite.
+        if not normalized or len(normalized) > 512 or normalized.count("?") > 1:
             return False
         if "\ufffd" in normalized or not re.search(r"[A-Za-z]{3}", normalized):
             return False

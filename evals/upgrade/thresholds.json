@@ -1,0 +1,23 @@
+{
+  "status": "frozen",
+  "safety_negative_cases_required_pass_rate": 1.0,
+  "published_lineage_required_rate": 1.0,
+  "deterministic_regression_required_pass_rate": 1.0,
+  "fact_citation_max_drop_percentage_points": 2,
+  "paired_confidence_interval_required": true,
+  "direct_rag_p95_max_baseline_ratio": 1.15,
+  "direct_rag_p95_absolute_ms": 51907.03,
+  "absolute_budget_status": "frozen_from_20261020_baseline_p95_times_1_15",
+  "critical_financial_numbers_human_review_required": true,
+  "baseline_p95_ms": 45136.55,
+  "baseline_summary": "datasets/finance_en_v1/evaluation/runs/en_baseline_v1/summary.json",
+  "review_mode": "user_delegated_agent_source_review",
+  "quality_repair_target": {
+    "answerable_correct": 1.0,
+    "correct_refusals": 1.0,
+    "answerable_passage_grounded": 1.0,
+    "primary_cases": 59,
+    "quarantined_case": "EN-066"
+  },
+  "frozen_before_candidate_run": true
+}

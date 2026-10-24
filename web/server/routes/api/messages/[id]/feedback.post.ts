@@ -5,6 +5,7 @@ import { useDrizzle, tables, eq } from '../../../../utils/drizzle'
 import { updateTopicSoul } from '../../../../utils/soul'
 import { saveFavoriteToDisk, removeFavoriteFromDisk } from '../../../../utils/favoriteStorage'
 import { useUserSession } from '../../../../utils/session'
+import { verifyMessageSources } from '../../../../utils/sourceProof'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -34,6 +35,7 @@ export default defineHandler(async (event) => {
   }
 
   const updateFields: Record<string, any> = {}
+  if (isFavorite) await verifyMessageSources(event, [message])
   if (isFavorite !== undefined) updateFields.isFavorite = isFavorite
   if (suggestionText !== undefined) updateFields.suggestionText = suggestionText
 
@@ -49,7 +51,8 @@ export default defineHandler(async (event) => {
   })
 
   // ── Persist to data-persistence disk layer ──────────────────────────────
-  if (isFavorite !== undefined) {
+  const hasPrivateSource = (message.parts as any[])?.some(part => part.type === 'data-source-proof' && part.data?.sources?.some((source: any) => source.source_scope !== 'enterprise'))
+  if (isFavorite !== undefined && !hasPrivateSource) {
     const chatTitle = (message.chat as any)?.title || 'Untitled'
     const messageText = ((message.parts as any[])?.[0]?.text || '').slice(0, 500)
 

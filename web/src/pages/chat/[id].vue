@@ -7,6 +7,7 @@ import type { UIMessage } from 'ai'
 import { useModels } from '../../composables/useModels'
 import { useChats } from '../../composables/useChats'
 import { useCsrf } from '../../composables/useCsrf'
+import { uploadKnowledgeDocument } from '../../composables/uploadKnowledgeDocument'
 import { useFavorites } from '../../composables/useFavorites'
 import { useRoute, useRouter } from 'vue-router'
 import ChatMessageContent from '../../components/chat/message/MessageContent.vue'
@@ -86,6 +87,7 @@ const answerMode = computed<'chat' | 'deep_research'>({
 const retrievalMode = ref<'hybrid' | 'vector' | 'bm25'>(
   route.query.retrieval === 'vector' || route.query.retrieval === 'bm25' ? route.query.retrieval : 'hybrid',
 )
+const uploading = ref(false)
 const pendingUploadVisibility = ref<'users' | 'departments' | 'all'>('users')
 const agentStage = ref('completed')
 const agentDetail = ref('最近一次回答已完成，可展开查看执行链路。')
@@ -98,20 +100,19 @@ function triggerFileUpload(visibility: 'users' | 'departments' | 'all' = 'users'
 async function handleFileUpload(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
-  const form = new FormData()
-  form.append('file', file)
-  form.append('visibility', pendingUploadVisibility.value)
+  if (uploading.value) return
+  uploading.value = true
   try {
-    const uploaded: any = await $fetch('/api/documents/upload', {
-      method: 'POST',
-      headers: { [headerName]: csrf() },
-      body: form,
-    })
-    input.value = (input.value ? input.value + '\n\n' : '') + `[已上传并入库：${uploaded.title}，文档ID：${uploaded.doc_id}]\n请结合该附件和企业知识库回答。`
+    toast.add({ title: '正在处理附件', description: '解析与索引完成后即可提问。', color: 'info' })
+    const uploaded = await uploadKnowledgeDocument(file, pendingUploadVisibility.value, { [headerName]: csrf() })
+    attachmentIds.value.push(uploaded.attachment_id)
+    sessionStorage.setItem(`attachments:${data?.id}`, JSON.stringify(attachmentIds.value))
+    input.value = (input.value ? input.value + '\n\n' : '') + `[Source: ${uploaded.title}]\n`
     toast.add({ title: '附件已完成解析与索引', description: `${uploaded.chunk_count} 个知识分块`, color: 'success' })
   } catch (error: any) {
     toast.add({ title: '附件上传失败', description: error?.message || '请检查文件格式与权限', color: 'error' })
   } finally {
+    uploading.value = false
     ;(event.target as HTMLInputElement).value = ''
   }
 }
@@ -135,13 +136,25 @@ const plusMenuItems = computed(() => [[
 ]])
 
 
+const attachmentIds = ref<string[]>(JSON.parse(sessionStorage.getItem(`attachments:${data?.id}`) || '[]'))
+type SavedSource = { source_scope: string, document_id: string, knowledge_base_id: string }
+const savedSources: SavedSource[] = ((data?.messages || []) as UIMessage[]).filter(message => message.role === 'assistant').flatMap(message => (message.parts as { type: string, data?: { sources?: SavedSource[] } }[] || []).filter(part => part.type === 'data-source-proof').flatMap(part => part.data?.sources || []))
+const selectedSources = () => {
+  const attachment = [...new Set([...attachmentIds.value, ...savedSources.filter(source => source.source_scope === 'attachment').map(source => source.document_id)])]
+  const personal = [...new Set(savedSources.filter(source => source.source_scope === 'personal').map(source => source.knowledge_base_id))]
+  if (!attachment.length && !personal.length) return undefined
+  const enterprise = [...new Set(savedSources.filter(source => source.source_scope === 'enterprise').map(source => source.knowledge_base_id))]
+  const scopes = [enterprise, personal, attachment].filter(ids => ids.length).length
+  return { mode: scopes > 1 ? 'mixed' : personal.length ? 'personal_only' : 'attachment_only', enterprise_knowledge_base_ids: enterprise, personal_knowledge_base_ids: personal, attachment_ids: attachment }
+}
+
 const chat = new Chat({
   id: data?.id,
   messages: data?.messages,
   transport: new DefaultChatTransport({
     api: `/api/chats/${data?.id}`,
     headers: { [headerName]: csrf() },
-    body: { model: model.value, mode: answerMode.value, retrieval_mode: retrievalMode.value },
+    body: () => ({ model: model.value, mode: answerMode.value, retrieval_mode: retrievalMode.value, source_selection: selectedSources() }),
   }),
   onData: (dataPart) => {
     if (dataPart.type === 'data-agent-stage') {
@@ -173,10 +186,11 @@ const chat = new Chat({
 
 function handleSubmit(e: Event) {
   e.preventDefault()
+  if (uploading.value) return
   if (input.value.trim()) {
     agentStage.value = 'understanding'
     agentDetail.value = '正在识别问题意图、模式与可用知识范围。'
-    chat.sendMessage({ text: input.value }, { body: { model: model.value, mode: answerMode.value, retrieval_mode: retrievalMode.value } })
+    chat.sendMessage({ text: input.value }, { body: { model: model.value, mode: answerMode.value, retrieval_mode: retrievalMode.value, source_selection: selectedSources() } })
     input.value = ''
   }
 }
@@ -517,14 +531,6 @@ onMounted(() => {
               </template>
             </UChatPrompt>
 
-            <!-- Hidden file input for Upload File -->
-            <input
-              ref="fileInputRef"
-              type="file"
-              accept=".txt,.md,.pdf,.docx,.json"
-              class="hidden"
-              @change="handleFileUpload"
-            >
           </UContainer>
 
           <!-- Active Chat Messages View -->
@@ -655,6 +661,15 @@ onMounted(() => {
             </UChatPrompt>
           </UContainer>
         </div>
+
+        <!-- Shared by both the empty-chat and active-conversation composers. -->
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept=".txt,.md,.pdf,.docx,.xlsx,.csv,.json"
+          class="hidden"
+          @change="handleFileUpload"
+        >
 
         <!-- In-Flow Right Side Panel for Selection Q&A (Same plane layout, non-overlay) -->
         <SelectionDrawer

@@ -67,7 +67,7 @@ class LLMClient(BaseLLM):
         enable_thinking: bool | None = None,
     ) -> None:
         self.model = model.strip() if isinstance(model, str) and model.strip() else settings.LLM_MODEL
-        self.enable_thinking = enable_thinking
+        self.enable_thinking = settings.LLM_ENABLE_THINKING if enable_thinking is None else enable_thinking
 
     def generate(self, prompt: str) -> str:
         """Helper to generate a response for a single text prompt."""
@@ -77,6 +77,8 @@ class LLMClient(BaseLLM):
 
     def chat(self, messages: list[dict], tools: list[dict] = None, **kwargs) -> dict:
         """Calls the OpenAI-compatible chat/completions endpoint with messages and tools."""
+        from agent.knowledge.runtime import check,current_manifest
+        check()
         endpoint = f"{settings.LLM_API_BASE.rstrip('/')}/chat/completions"
         payload = {
             "model": self.model,
@@ -101,7 +103,20 @@ class LLMClient(BaseLLM):
 
         encoded_payload = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         request_key = hashlib.sha256(endpoint.encode("utf-8") + b"\0" + encoded_payload).hexdigest()
-        return self._coalesced_request(endpoint, encoded_payload, headers, request_key)
+        manifest=current_manifest.get()
+        if manifest is not None:
+            from agent.authz.context import current_access_context
+            context=current_access_context.get()
+            boundary=[context.tenant_id,context.user_id,[(source['document_version_id'],source['projection_hash']) for source in manifest['sources']]]
+            request_key=hashlib.sha256((request_key+json.dumps(boundary,sort_keys=True)).encode()).hexdigest()
+        from agent.research.resources import reserve
+        # Conservative input ceiling includes serialized tools, history and
+        # per-message framing. Reservations are not provider billing usage.
+        reserve(input_tokens=(len(encoded_payload)+128*(len(messages)+len(tools or [])+1))*(settings.LLM_MAX_RETRIES+1),
+                output_tokens=int(payload['max_tokens']) * (settings.LLM_MAX_RETRIES + 1))
+        result = self._coalesced_request(endpoint, encoded_payload, headers, request_key)
+        check()
+        return result
 
     def _coalesced_request(
         self,
@@ -168,6 +183,8 @@ class LLMClient(BaseLLM):
                         _LLM_CIRCUIT.record_failure(endpoint)
                         raise LLMError(f"LLM request failed: {exc}") from exc
                 time.sleep(0.5 * (2 ** attempt))
+            from agent.llm.observability import record_provider_usage
+            record_provider_usage(data.get('usage') if isinstance(data,dict) else None)
             try:
                 message = data["choices"][0]["message"]
             except (KeyError, IndexError, TypeError) as exc:

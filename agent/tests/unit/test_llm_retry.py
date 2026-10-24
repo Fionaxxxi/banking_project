@@ -11,6 +11,20 @@ from agent.llm.llm_client import LLMClient
 pytestmark = pytest.mark.real_llm_client
 
 
+@pytest.mark.parametrize('default,explicit,expected',[(None,None,None),(False,None,False),(True,None,True),(False,True,True),(True,False,False)])
+def test_thinking_default_and_explicit_override_reach_transport(monkeypatch,default,explicit,expected):
+    import json
+    from agent.llm import llm_client
+    monkeypatch.setattr(llm_client.settings,'LLM_ENABLE_THINKING',default)
+    payloads=[]
+    def request(_self,_endpoint,payload,_headers,_key):
+        payloads.append(json.loads(payload));return {'content':'ok'}
+    monkeypatch.setattr(LLMClient,'_coalesced_request',request)
+    LLMClient(enable_thinking=explicit).chat([{'role':'user','content':'Facts'}])
+    if expected is None:assert 'enable_thinking' not in payloads[0]
+    else:assert payloads[0]['enable_thinking'] is expected
+
+
 class _Response:
     def __enter__(self):
         return self

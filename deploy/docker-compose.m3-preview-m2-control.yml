@@ -1,0 +1,12 @@
+# Acceptance only. Same hardware/model, immutable accepted M2 source.
+# Never use this override for normal startup.
+services:
+  agent:
+    environment:
+      KNOWLEDGE_MULTIMODAL_ENABLED: "false"
+    volumes:
+      - ../.tmp/m3-m2-control/agent:/app/agent:ro
+      - ../.tmp/m3-m2-control/toolset:/app/toolset:ro
+      - ../.tmp/m3-m2-control/data-pipeline:/app/data-pipeline:ro
+      - ../.tmp/m3-m2-control/data-persistence/storage:/app/data-persistence/storage:ro
+      - ../.tmp/m3-m2-control/data-persistence/services:/app/data-persistence/services:ro

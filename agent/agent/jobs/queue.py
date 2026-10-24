@@ -23,6 +23,8 @@ class RedisJobQueue:
 
     async def read(self, consumer: str, count: int = 1, block_ms: int = 5000):
         await self.ensure_group()
+        claimed=await self.redis.xautoclaim(self.stream,self.group,consumer,min_idle_time=300000,start_id='0-0',count=count)
+        if claimed[1]:return [(self.stream,claimed[1])]
         return await self.redis.xreadgroup(self.group, consumer, {self.stream: ">"}, count=count, block=block_ms)
 
     async def ack(self, message_id: str) -> None:

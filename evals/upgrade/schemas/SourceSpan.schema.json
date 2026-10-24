@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "description": "Unicode code point offsets; UTF-16 conversion belongs to the browser adapter.",
+  "properties": {
+    "block_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Block Id",
+      "type": "string"
+    },
+    "start": {
+      "minimum": 0,
+      "title": "Start",
+      "type": "integer"
+    },
+    "end": {
+      "minimum": 0,
+      "title": "End",
+      "type": "integer"
+    },
+    "unit": {
+      "const": "unicode_code_point",
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "required": [
+    "block_id",
+    "start",
+    "end",
+    "unit"
+  ],
+  "title": "SourceSpan",
+  "type": "object"
+}

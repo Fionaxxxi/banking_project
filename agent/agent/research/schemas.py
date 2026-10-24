@@ -1,7 +1,9 @@
 from __future__ import annotations
 from datetime import datetime, timezone
 from enum import StrEnum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
+from agent.knowledge.models import SourceSelection, SourceRef
+from .resources import ResourceBudget
 
 
 class ResearchStatus(StrEnum):
@@ -28,7 +30,11 @@ class ApprovalDecision(StrEnum):
 
 
 class ResearchRequest(BaseModel):
-    query: str = Field(min_length=1)
+    model_config = ConfigDict(extra="forbid")
+    source_selection: SourceSelection | None = None
+    resource_budget: ResourceBudget = Field(default_factory=ResourceBudget)
+    knowledge_sources: list[SourceRef] = Field(default_factory=list)
+    query: str = Field(min_length=1,max_length=8000)
     user_id: str = "anonymous"
     tenant_id: str = "default"
     source_scope: list[str] = Field(default_factory=list)
@@ -92,6 +98,8 @@ class ResearchPlanPatch(BaseModel):
 class ResearchApprovalDecision(BaseModel):
     decision: ApprovalDecision
     expected_version: int = Field(ge=1)
+    expected_report_version: int | None = Field(default=None,ge=0)
+    expected_approval_request_id: str | None = None
     comment: str = Field(default="", max_length=2000)
     plan_patch: ResearchPlanPatch | None = None
     replan_query: str | None = Field(default=None, min_length=1, max_length=4000)
@@ -151,6 +159,12 @@ class ResearchJob(BaseModel):
     status: ResearchStatus = ResearchStatus.QUEUED
     evidence_ids: list[str] = Field(default_factory=list)
     report: str = ""
+    resource_usage: dict = Field(default_factory=dict)
+    claim_verification: list[dict] = Field(default_factory=list)
+    report_attempts: list[dict] = Field(default_factory=list)
+    vision_observations: list[dict] = Field(default_factory=list)
+    pending_resource_budget: ResourceBudget | None = None
+    pending_knowledge_sources: list[SourceRef] = Field(default_factory=list)
     error: str = ""
     failure_category: str = ""
     version: int = 0

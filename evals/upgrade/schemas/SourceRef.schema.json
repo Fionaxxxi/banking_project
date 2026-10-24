@@ -1,0 +1,94 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "tenant_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Tenant Id",
+      "type": "string"
+    },
+    "knowledge_base_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Knowledge Base Id",
+      "type": "string"
+    },
+    "source_scope": {
+      "enum": [
+        "enterprise",
+        "personal",
+        "attachment"
+      ],
+      "title": "Source Scope",
+      "type": "string"
+    },
+    "owner_user_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Owner User Id"
+    },
+    "document_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Document Id",
+      "type": "string"
+    },
+    "document_version_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Document Version Id",
+      "type": "string"
+    },
+    "content_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Hash",
+      "type": "string"
+    },
+    "expires_at_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expires At Ms"
+    },
+    "attachment_context_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attachment Context Id"
+    }
+  },
+  "required": [
+    "tenant_id",
+    "knowledge_base_id",
+    "source_scope",
+    "document_id",
+    "document_version_id",
+    "content_hash"
+  ],
+  "title": "SourceRef",
+  "type": "object"
+}

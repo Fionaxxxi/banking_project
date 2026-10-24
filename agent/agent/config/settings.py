@@ -135,6 +135,10 @@ class Settings(BaseModel):
         os.getenv("OPENAI_API_BASE", "http://127.0.0.1:11434/v1"),
     )
     LLM_MODEL: str = os.getenv("LLM_MODEL", "llama3.1")
+    LLM_ENABLE_THINKING: Optional[bool] = (
+        None if not os.getenv("LLM_ENABLE_THINKING", "").strip()
+        else _env_bool("LLM_ENABLE_THINKING", False)
+    )
     QUERY_PREPARATION_MODEL: str = os.getenv("QUERY_PREPARATION_MODEL", "").strip()
     ANSWER_COMPLETENESS_MODEL: str = os.getenv("ANSWER_COMPLETENESS_MODEL", "").strip()
     ANSWER_COMPLETENESS_MODEL_THINKING: bool = _env_bool(

@@ -6,6 +6,10 @@ import pytest
 from agent.runtime import AgentRunner, StopReason
 from agent.schemas.query_plan import QueryIntent, QueryPlan
 from agent.service.audit_service import AuditService
+from agent.evidence import EvidenceGate
+from agent.schemas.intent_policy import IntentPolicy
+from agent.tools import ToolExecutor, ToolRegistryAdapter
+from agent.authz.models import AccessContext
 from toolset.tool_layer import BaseTool, ToolRegistry
 
 
@@ -101,6 +105,101 @@ def make_plan(**updates: Any) -> QueryPlan:
     }
     values.update(updates)
     return QueryPlan(**values)
+
+
+def test_uncited_provider_answer_triggers_scoped_search_and_is_discarded() -> None:
+    search = RecordingSearchTool()
+    llm = ScriptedLLM([{"content": "invented revenue 1250000000 USD"}, {"content": "证据中的收入 [1]"}])
+    runner = make_runner(llm, [search])
+    policy = IntentPolicy(candidate_tools=("search_documents",), max_tool_calls=1, max_retrieval_attempts=1)
+    result = runner.run(make_plan(filters={"doc_ids": ["doc-1"]}), trace_id="trace-required",
+        mode="bm25", top_k=3, policy=policy,
+        tool_executor=ToolExecutor(ToolRegistryAdapter(runner.registry)), evidence_gate=EvidenceGate(min_score=.2))
+    assert result.stop_reason == StopReason.FINAL_ANSWER
+    assert result.answer == "证据中的收入 [1]"
+    assert result.retrieval_attempts == 1
+    assert len(result.tool_calls) == 1
+    assert len(result.evidence) == 1
+    assert search.calls[0]["query"] == "CP2 分工文档内容"
+    assert search.calls[0]["filters"] == {"doc_ids": ["doc-1"]}
+    assert search.calls[0]["top_k"] == 3
+    assert search.calls[0]["mode"] == "bm25"
+    assert search.calls[0]["trace_id"] == "trace-required"
+    assert "invented revenue" not in json.dumps(llm.calls[1]["messages"])
+
+
+@pytest.mark.parametrize("empty", [True, False])
+def test_required_search_empty_or_low_quality_cannot_return_provider_fact(empty, monkeypatch) -> None:
+    search = RecordingSearchTool()
+    if empty:
+        monkeypatch.setattr(search, "search", lambda **kwargs: [])
+    llm = ScriptedLLM([{"content": "invented revenue 1250000000 USD"}])
+    runner = make_runner(llm, [search])
+    result = runner.run(make_plan(), trace_id="trace-rejected", policy=IntentPolicy(
+        candidate_tools=("search_documents",), max_retrieval_attempts=1),
+        tool_executor=ToolExecutor(ToolRegistryAdapter(runner.registry)), evidence_gate=EvidenceGate(min_score=.95))
+    assert result.stop_reason == StopReason.NO_RELEVANT_CONTEXT
+    assert result.answer == ""
+    assert len(llm.calls) == 1
+
+
+@pytest.mark.parametrize("limits", [
+    {"max_tool_calls": 0}, {"max_retrieval_attempts": 0}, {"max_iterations": 1},
+])
+def test_required_search_respects_zero_or_exhausted_budget(limits) -> None:
+    search = RecordingSearchTool()
+    llm = ScriptedLLM([{"content": "invented revenue"}])
+    runner = make_runner(llm, [search])
+    result = runner.run(make_plan(), trace_id="trace-budget", policy=IntentPolicy(
+        candidate_tools=("search_documents",), **limits))
+    assert result.stop_reason == StopReason.NO_RELEVANT_CONTEXT
+    assert result.error_code == "evidence_required"
+    assert result.answer == ""
+    assert search.calls == []
+
+
+def test_required_search_cannot_bypass_executor_permissions() -> None:
+    search = RecordingSearchTool()
+    llm = ScriptedLLM([{"content": "invented revenue"}])
+    runner = make_runner(llm, [search])
+    executor = ToolExecutor(ToolRegistryAdapter(runner.registry), access_context=AccessContext(user_id="denied", tenant_id="T1"))
+    result = runner.run(make_plan(), trace_id="trace-denied", policy=IntentPolicy(candidate_tools=("search_documents",)), tool_executor=executor)
+    assert result.stop_reason == StopReason.TOOL_ERROR
+    assert result.error_code == "permission_denied"
+    assert result.answer == ""
+    assert search.calls == []
+
+
+def test_citation_required_without_search_tool_refuses_fact() -> None:
+    llm = ScriptedLLM([{"content": "invented revenue"}])
+    runner = make_runner(llm, [])
+    result = runner.run(make_plan(), trace_id="trace-no-search", policy=IntentPolicy(candidate_tools=("search_documents",)))
+    assert result.stop_reason == StopReason.NO_RELEVANT_CONTEXT
+    assert result.answer == ""
+
+
+def test_casual_chat_does_not_force_retrieval() -> None:
+    search = RecordingSearchTool()
+    llm = ScriptedLLM([{"content": "你好"}])
+    runner = make_runner(llm, [search])
+    result = runner.run(make_plan(intent=QueryIntent.CASUAL_CHAT), trace_id="trace-casual",
+        policy=IntentPolicy(candidate_tools=(), requires_citations=False, evidence_policy="none", retrieval_strategy="none"))
+    assert result.stop_reason == StopReason.FINAL_ANSWER
+    assert result.answer == "你好"
+    assert search.calls == []
+
+
+def test_repeated_non_evidence_tool_cannot_fallback_to_unsupported_fact() -> None:
+    tool = RecordingTool()
+    llm = ScriptedLLM([{"tool_calls": [tool_call("metadata_query", {"value": "same"})]},
+                       {"tool_calls": [tool_call("metadata_query", {"value": "same"})]}])
+    runner = make_runner(llm, [tool])
+    result = runner.run(make_plan(), trace_id="trace-repeat-evidence",
+        policy=IntentPolicy(candidate_tools=("metadata_query",)))
+    assert result.stop_reason == StopReason.NO_RELEVANT_CONTEXT
+    assert result.error_code == "evidence_required"
+    assert result.answer == ""
+    assert len(llm.calls) == 2
 
 
 def test_search_loop_uses_standalone_query_filters_and_trace_id() -> None:

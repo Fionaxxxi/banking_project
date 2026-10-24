@@ -293,6 +293,18 @@ defineShortcuts({
             to: '/knowledge-base',
             icon: 'i-lucide-library-big'
           }, {
+            label: '我的知识库',
+            to: '/personal-library',
+            icon: 'i-lucide-folder-lock'
+          }, {
+            label: 'Wiki 导航',
+            to: '/wiki',
+            icon: 'i-lucide-book-open'
+          }, {
+            label: '我的记忆',
+            to: '/memory',
+            icon: 'i-lucide-bookmark-check'
+          }, {
             label: '收藏',
             to: '/favorites',
             icon: 'i-lucide-star'

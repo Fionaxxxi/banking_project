@@ -1,0 +1,27 @@
+# Use together with docker-compose.production.yml for the Chinese local corpus.
+services:
+  agent:
+    environment:
+      LOCAL_EMBEDDING_MODEL_PATH: /models/bge-small-zh-v1.5
+      INTENT_EMBEDDING_MODEL_PATH: /models/bge-small-zh-v1.5
+    volumes:
+      - ../agent:/app/agent:ro
+      - ../toolset:/app/toolset:ro
+      - ../data-pipeline:/app/data-pipeline:ro
+      - ../data-persistence/storage:/app/data-persistence/storage:ro
+      - ../datasets:/app/datasets:rw
+      - ../eval:/app/eval:ro
+      - D:/htc_qa/models/bge-small-zh-v1.5:/models/bge-small-zh-v1.5:ro
+  web:
+    image: bank-agent-m0-web:current
+  platform-worker:
+    environment:
+      LOCAL_EMBEDDING_MODEL_PATH: /models/bge-small-zh-v1.5
+    volumes:
+      - D:/htc_qa/models/bge-small-zh-v1.5:/models/bge-small-zh-v1.5:ro
+  research-worker:
+    environment:
+      LOCAL_EMBEDDING_MODEL_PATH: /models/bge-small-zh-v1.5
+      INTENT_EMBEDDING_MODEL_PATH: /models/bge-small-zh-v1.5
+    volumes:
+      - D:/htc_qa/models/bge-small-zh-v1.5:/models/bge-small-zh-v1.5:ro

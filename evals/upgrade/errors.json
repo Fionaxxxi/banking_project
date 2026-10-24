@@ -1,0 +1,193 @@
+{
+  "schema_version": "knowledge.errors.v1",
+  "status": "M0 draft; not current HTTP behavior",
+  "errors": [
+    {
+      "code": "unsupported_media_type",
+      "http_status": 415,
+      "retryable": false,
+      "example": {
+        "error_code": "unsupported_media_type",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "file_too_large",
+      "http_status": 413,
+      "retryable": false,
+      "example": {
+        "error_code": "file_too_large",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "encrypted_document",
+      "http_status": 422,
+      "retryable": false,
+      "example": {
+        "error_code": "encrypted_document",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "corrupt_document",
+      "http_status": 422,
+      "retryable": false,
+      "example": {
+        "error_code": "corrupt_document",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "idempotency_conflict",
+      "http_status": 409,
+      "retryable": false,
+      "example": {
+        "error_code": "idempotency_conflict",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "permission_denied",
+      "http_status": 403,
+      "retryable": false,
+      "example": {
+        "error_code": "permission_denied",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "capability_not_available",
+      "http_status": 503,
+      "retryable": false,
+      "example": {
+        "error_code": "capability_not_available",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "source_expired",
+      "http_status": 410,
+      "retryable": false,
+      "example": {
+        "error_code": "source_expired",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "version_conflict",
+      "http_status": 409,
+      "retryable": false,
+      "example": {
+        "error_code": "version_conflict",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "source_invalidated",
+      "http_status": 409,
+      "retryable": false,
+      "example": {
+        "error_code": "source_invalidated",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "budget_exceeded",
+      "http_status": 429,
+      "retryable": false,
+      "example": {
+        "error_code": "budget_exceeded",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "backend_unavailable",
+      "http_status": 503,
+      "retryable": true,
+      "example": {
+        "error_code": "backend_unavailable",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": true
+      }
+    },
+    {
+      "code": "timeout",
+      "http_status": 504,
+      "retryable": true,
+      "example": {
+        "error_code": "timeout",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": true
+      }
+    },
+    {
+      "code": "resource_exhausted",
+      "http_status": 503,
+      "retryable": true,
+      "example": {
+        "error_code": "resource_exhausted",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": true
+      }
+    },
+    {
+      "code": "schema_incompatible",
+      "http_status": 422,
+      "retryable": false,
+      "example": {
+        "error_code": "schema_incompatible",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "invalid_state_transition",
+      "http_status": 409,
+      "retryable": false,
+      "example": {
+        "error_code": "invalid_state_transition",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    },
+    {
+      "code": "publication_not_ready",
+      "http_status": 409,
+      "retryable": false,
+      "example": {
+        "error_code": "publication_not_ready",
+        "message": "Operation refused or unavailable",
+        "trace_id": "synthetic-trace-001",
+        "retryable": false
+      }
+    }
+  ]
+}

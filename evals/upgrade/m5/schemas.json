@@ -1,0 +1,1009 @@
+{
+  "SourceSelection": {
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "default": "enterprise_only",
+        "enum": [
+          "enterprise_only",
+          "personal_only",
+          "attachment_only",
+          "mixed"
+        ],
+        "title": "Mode",
+        "type": "string"
+      },
+      "enterprise_knowledge_base_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Enterprise Knowledge Base Ids",
+        "type": "array"
+      },
+      "personal_knowledge_base_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Personal Knowledge Base Ids",
+        "type": "array"
+      },
+      "attachment_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Attachment Ids",
+        "type": "array"
+      }
+    },
+    "title": "SourceSelection",
+    "type": "object"
+  },
+  "SourceRef": {
+    "additionalProperties": false,
+    "properties": {
+      "tenant_id": {
+        "title": "Tenant Id",
+        "type": "string"
+      },
+      "knowledge_base_id": {
+        "title": "Knowledge Base Id",
+        "type": "string"
+      },
+      "source_scope": {
+        "enum": [
+          "enterprise",
+          "personal",
+          "attachment"
+        ],
+        "title": "Source Scope",
+        "type": "string"
+      },
+      "owner_user_id": {
+        "title": "Owner User Id",
+        "type": "string"
+      },
+      "document_id": {
+        "title": "Document Id",
+        "type": "string"
+      },
+      "document_version_id": {
+        "title": "Document Version Id",
+        "type": "string"
+      },
+      "content_hash": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Content Hash",
+        "type": "string"
+      },
+      "projection_hash": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Projection Hash",
+        "type": "string"
+      },
+      "parse_run_id": {
+        "title": "Parse Run Id",
+        "type": "string"
+      },
+      "manifest_id": {
+        "title": "Manifest Id",
+        "type": "string"
+      },
+      "version": {
+        "minimum": 1,
+        "title": "Version",
+        "type": "integer"
+      },
+      "expires_at_ms": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Expires At Ms"
+      },
+      "attachment_context_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Attachment Context Id"
+      }
+    },
+    "required": [
+      "tenant_id",
+      "knowledge_base_id",
+      "source_scope",
+      "owner_user_id",
+      "document_id",
+      "document_version_id",
+      "content_hash",
+      "projection_hash",
+      "parse_run_id",
+      "manifest_id",
+      "version"
+    ],
+    "title": "SourceRef",
+    "type": "object"
+  },
+  "MemoryProposal": {
+    "additionalProperties": false,
+    "properties": {
+      "session_id": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Session Id",
+        "type": "string"
+      },
+      "category": {
+        "enum": [
+          "preference",
+          "goal",
+          "user_statement",
+          "source_fact"
+        ],
+        "title": "Category",
+        "type": "string"
+      },
+      "content": {
+        "default": "",
+        "maxLength": 500,
+        "title": "Content",
+        "type": "string"
+      },
+      "trace_id": {
+        "anyOf": [
+          {
+            "maxLength": 150,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Trace Id"
+      },
+      "ttl_days": {
+        "default": 30,
+        "maximum": 90,
+        "minimum": 1,
+        "title": "Ttl Days",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "session_id",
+      "category"
+    ],
+    "title": "MemoryProposal",
+    "type": "object"
+  },
+  "MemoryDecision": {
+    "additionalProperties": false,
+    "properties": {
+      "decision": {
+        "enum": [
+          "confirm",
+          "revoke"
+        ],
+        "title": "Decision",
+        "type": "string"
+      },
+      "expected_revision": {
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "Expected Revision",
+        "type": "string"
+      }
+    },
+    "required": [
+      "decision",
+      "expected_revision"
+    ],
+    "title": "MemoryDecision",
+    "type": "object"
+  },
+  "WikiQuery": {
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Query",
+        "type": "string"
+      },
+      "top_k": {
+        "default": 5,
+        "maximum": 10,
+        "minimum": 1,
+        "title": "Top K",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "title": "WikiQuery",
+    "type": "object"
+  },
+  "WikiPageRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "build_id": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Build Id",
+        "type": "string"
+      },
+      "page_id": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Page Id",
+        "type": "string"
+      },
+      "claim_id": {
+        "anyOf": [
+          {
+            "maxLength": 150,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Claim Id"
+      }
+    },
+    "required": [
+      "build_id",
+      "page_id"
+    ],
+    "title": "WikiPageRequest",
+    "type": "object"
+  },
+  "WikiEvidenceRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "build_id": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Build Id",
+        "type": "string"
+      },
+      "page_id": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Page Id",
+        "type": "string"
+      },
+      "claim_id": {
+        "anyOf": [
+          {
+            "maxLength": 150,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Claim Id"
+      },
+      "query": {
+        "maxLength": 512,
+        "minLength": 1,
+        "title": "Query",
+        "type": "string"
+      },
+      "top_k": {
+        "default": 5,
+        "maximum": 10,
+        "minimum": 1,
+        "title": "Top K",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "build_id",
+      "page_id",
+      "query"
+    ],
+    "title": "WikiEvidenceRequest",
+    "type": "object"
+  },
+  "ResourceBudget": {
+    "additionalProperties": false,
+    "properties": {
+      "searches": {
+        "default": 24,
+        "maximum": 100,
+        "minimum": 0,
+        "title": "Searches",
+        "type": "integer"
+      },
+      "ocr_pages": {
+        "default": 0,
+        "maximum": 100,
+        "minimum": 0,
+        "title": "Ocr Pages",
+        "type": "integer"
+      },
+      "vision_calls": {
+        "default": 0,
+        "maximum": 20,
+        "minimum": 0,
+        "title": "Vision Calls",
+        "type": "integer"
+      },
+      "image_pixels": {
+        "default": 0,
+        "maximum": 100000000,
+        "minimum": 0,
+        "title": "Image Pixels",
+        "type": "integer"
+      },
+      "output_tokens": {
+        "default": 64000,
+        "maximum": 500000,
+        "minimum": 0,
+        "title": "Output Tokens",
+        "type": "integer"
+      },
+      "input_tokens": {
+        "default": 250000,
+        "maximum": 2000000,
+        "minimum": 0,
+        "title": "Input Tokens",
+        "type": "integer"
+      }
+    },
+    "title": "ResourceBudget",
+    "type": "object"
+  },
+  "ResearchRequest": {
+    "$defs": {
+      "ResourceBudget": {
+        "additionalProperties": false,
+        "properties": {
+          "searches": {
+            "default": 24,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Searches",
+            "type": "integer"
+          },
+          "ocr_pages": {
+            "default": 0,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Ocr Pages",
+            "type": "integer"
+          },
+          "vision_calls": {
+            "default": 0,
+            "maximum": 20,
+            "minimum": 0,
+            "title": "Vision Calls",
+            "type": "integer"
+          },
+          "image_pixels": {
+            "default": 0,
+            "maximum": 100000000,
+            "minimum": 0,
+            "title": "Image Pixels",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 64000,
+            "maximum": 500000,
+            "minimum": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "default": 250000,
+            "maximum": 2000000,
+            "minimum": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "ResourceBudget",
+        "type": "object"
+      },
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      },
+      "SourceSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "enterprise_only",
+            "enum": [
+              "enterprise_only",
+              "personal_only",
+              "attachment_only",
+              "mixed"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "enterprise_knowledge_base_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Enterprise Knowledge Base Ids",
+            "type": "array"
+          },
+          "personal_knowledge_base_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Personal Knowledge Base Ids",
+            "type": "array"
+          },
+          "attachment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachment Ids",
+            "type": "array"
+          }
+        },
+        "title": "SourceSelection",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "source_selection": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SourceSelection"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "resource_budget": {
+        "$ref": "#/$defs/ResourceBudget"
+      },
+      "knowledge_sources": {
+        "items": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "title": "Knowledge Sources",
+        "type": "array"
+      },
+      "query": {
+        "maxLength": 8000,
+        "minLength": 1,
+        "title": "Query",
+        "type": "string"
+      },
+      "user_id": {
+        "default": "anonymous",
+        "title": "User Id",
+        "type": "string"
+      },
+      "tenant_id": {
+        "default": "default",
+        "title": "Tenant Id",
+        "type": "string"
+      },
+      "source_scope": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Source Scope",
+        "type": "array"
+      },
+      "require_approval": {
+        "default": true,
+        "title": "Require Approval",
+        "type": "boolean"
+      },
+      "require_evidence_approval": {
+        "default": false,
+        "title": "Require Evidence Approval",
+        "type": "boolean"
+      },
+      "require_report_approval": {
+        "default": false,
+        "title": "Require Report Approval",
+        "type": "boolean"
+      },
+      "requester_department_id": {
+        "default": "",
+        "title": "Requester Department Id",
+        "type": "string"
+      },
+      "requester_roles": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Requester Roles",
+        "type": "array"
+      },
+      "approval_timeout_seconds": {
+        "default": 604800,
+        "maximum": 2592000,
+        "minimum": 60,
+        "title": "Approval Timeout Seconds",
+        "type": "integer"
+      },
+      "approval_timeout_action": {
+        "default": "wait",
+        "pattern": "^(wait|cancel)$",
+        "title": "Approval Timeout Action",
+        "type": "string"
+      },
+      "report_format": {
+        "default": "markdown",
+        "title": "Report Format",
+        "type": "string"
+      },
+      "priority": {
+        "default": 5,
+        "maximum": 9,
+        "minimum": 0,
+        "title": "Priority",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "title": "ResearchRequest",
+    "type": "object"
+  },
+  "ResearchApprovalDecision": {
+    "$defs": {
+      "ApprovalDecision": {
+        "enum": [
+          "approve",
+          "revise",
+          "replan",
+          "reject",
+          "continue_with_gaps"
+        ],
+        "title": "ApprovalDecision",
+        "type": "string"
+      },
+      "ReportSpec": {
+        "properties": {
+          "format": {
+            "default": "markdown",
+            "title": "Format",
+            "type": "string"
+          },
+          "title": {
+            "default": "\u7814\u7a76\u62a5\u544a",
+            "title": "Title",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "title": "ReportSpec",
+        "type": "object"
+      },
+      "ResearchPlanPatch": {
+        "properties": {
+          "objective": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Objective"
+          },
+          "tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/ResearchTask"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tasks"
+          },
+          "source_scope": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Scope"
+          },
+          "max_total_searches": {
+            "anyOf": [
+              {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Total Searches"
+          },
+          "max_parallel_tasks": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Parallel Tasks"
+          },
+          "report_spec": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ReportSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "expected_version": {
+            "minimum": 1,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "ResearchPlanPatch",
+        "type": "object"
+      },
+      "ResearchTask": {
+        "properties": {
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependencies",
+            "type": "array"
+          },
+          "source_scope": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Scope",
+            "type": "array"
+          },
+          "acceptance_criteria": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Acceptance Criteria",
+            "type": "array"
+          },
+          "planned_tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Planned Tools",
+            "type": "array"
+          },
+          "expected_output": {
+            "default": "",
+            "title": "Expected Output",
+            "type": "string"
+          },
+          "verification_steps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Verification Steps",
+            "type": "array"
+          },
+          "tool_trace": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tool Trace",
+            "type": "array"
+          },
+          "max_searches": {
+            "default": 3,
+            "minimum": 0,
+            "title": "Max Searches",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/$defs/TaskStatus",
+            "default": "pending"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "critical": {
+            "default": true,
+            "title": "Critical",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "task_id",
+          "question"
+        ],
+        "title": "ResearchTask",
+        "type": "object"
+      },
+      "TaskStatus": {
+        "enum": [
+          "pending",
+          "ready",
+          "running",
+          "succeeded",
+          "retrying",
+          "failed",
+          "cancelled"
+        ],
+        "title": "TaskStatus",
+        "type": "string"
+      }
+    },
+    "properties": {
+      "decision": {
+        "$ref": "#/$defs/ApprovalDecision"
+      },
+      "expected_version": {
+        "minimum": 1,
+        "title": "Expected Version",
+        "type": "integer"
+      },
+      "expected_report_version": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Expected Report Version"
+      },
+      "expected_approval_request_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Expected Approval Request Id"
+      },
+      "comment": {
+        "default": "",
+        "maxLength": 2000,
+        "title": "Comment",
+        "type": "string"
+      },
+      "plan_patch": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ResearchPlanPatch"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "replan_query": {
+        "anyOf": [
+          {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Replan Query"
+      },
+      "excluded_evidence_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Excluded Evidence Ids",
+        "type": "array"
+      },
+      "rerun_task_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Rerun Task Ids",
+        "type": "array"
+      },
+      "section_feedback": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "title": "Section Feedback",
+        "type": "object"
+      },
+      "idempotency_key": {
+        "default": "",
+        "maxLength": 200,
+        "title": "Idempotency Key",
+        "type": "string"
+      }
+    },
+    "required": [
+      "decision",
+      "expected_version"
+    ],
+    "title": "ResearchApprovalDecision",
+    "type": "object"
+  }
+}

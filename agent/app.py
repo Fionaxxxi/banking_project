@@ -27,6 +27,7 @@ from agent.traffic import TrafficGovernanceMiddleware
 from agent.api.admin_routes import router as admin_router
 from agent.api.document_routes import router as document_router
 from agent.api.job_routes import router as job_router
+from agent.api.knowledge_routes import router as knowledge_router
 from toolset.tool_layer.registry import ToolRegistry
 from agent.observability import ObservabilityMiddleware, prometheus_snapshot
 from agent.observability.middleware import error_body
@@ -66,8 +67,11 @@ async def lifespan(app: FastAPI):
         search_tool = registry.get_tool("search_documents")
         if search_tool is None:
             raise RuntimeError("search_documents is not registered")
+        await asyncio.to_thread(search_tool.warmup)
+        from agent.knowledge.runtime import warm_legacy_projections
+        await asyncio.to_thread(warm_legacy_projections)
 
-        # Model loading above and registry construction are the startup checks.
+        # Embedding, lexical index and configured reranker are ready above.
         # A real retrieval request is intentionally not executed here: on
         # Docker Desktop bind mounts it can block startup while scanning runtime
         # document metadata. Online retrieval remains fully validated by /ready
@@ -197,6 +201,15 @@ app.include_router(research_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(document_router, prefix="/api")
 app.include_router(job_router, prefix="/api")
+app.include_router(knowledge_router, prefix="/api")
+from agent.api.parse_routes import router as parse_router
+app.include_router(parse_router,prefix='/api')
+from agent.api.multimodal_routes import router as multimodal_router
+app.include_router(multimodal_router,prefix='/api')
+from agent.api.wiki_routes import router as wiki_router
+app.include_router(wiki_router,prefix='/api')
+from agent.api.online_routes import router as online_router
+app.include_router(online_router,prefix='/api')
 
 # Versioned contract for new clients; the legacy /api prefix remains available.
 app.include_router(chat_router, prefix="/api/v1", include_in_schema=False)

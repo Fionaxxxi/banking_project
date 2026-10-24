@@ -1,0 +1,361 @@
+{
+  "InspectRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "question": {
+        "maxLength": 2000,
+        "minLength": 3,
+        "title": "Question",
+        "type": "string"
+      },
+      "page": {
+        "default": 1,
+        "maximum": 10000,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      },
+      "bbox": {
+        "default": [
+          0,
+          0,
+          1,
+          1
+        ],
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "title": "Bbox",
+        "type": "array"
+      },
+      "idempotency_key": {
+        "maxLength": 128,
+        "minLength": 1,
+        "title": "Idempotency Key",
+        "type": "string"
+      }
+    },
+    "required": [
+      "question",
+      "idempotency_key"
+    ],
+    "title": "InspectRequest",
+    "type": "object"
+  },
+  "CellQuery": {
+    "additionalProperties": false,
+    "properties": {
+      "table_id": {
+        "anyOf": [
+          {
+            "maxLength": 256,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Table Id"
+      },
+      "metric": {
+        "maxLength": 256,
+        "minLength": 1,
+        "title": "Metric",
+        "type": "string"
+      },
+      "period": {
+        "anyOf": [
+          {
+            "maxLength": 64,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Period"
+      },
+      "entity": {
+        "anyOf": [
+          {
+            "maxLength": 256,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Entity"
+      },
+      "limit": {
+        "default": 20,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "metric"
+    ],
+    "title": "CellQuery",
+    "type": "object"
+  },
+  "CalculationRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "operation": {
+        "enum": [
+          "sum",
+          "difference",
+          "mean",
+          "ratio",
+          "percent_change",
+          "percentage_points"
+        ],
+        "title": "Operation",
+        "type": "string"
+      },
+      "evidence_ids": {
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 20,
+        "minItems": 2,
+        "title": "Evidence Ids",
+        "type": "array"
+      },
+      "output_unit": {
+        "anyOf": [
+          {
+            "maxLength": 64,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Output Unit"
+      },
+      "decimal_places": {
+        "default": 2,
+        "maximum": 8,
+        "minimum": 0,
+        "title": "Decimal Places",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "operation",
+      "evidence_ids"
+    ],
+    "title": "CalculationRequest",
+    "type": "object"
+  },
+  "PolicyUpdate": {
+    "additionalProperties": false,
+    "properties": {
+      "remote_allowed": {
+        "title": "Remote Allowed",
+        "type": "boolean"
+      },
+      "expected_revision": {
+        "minimum": 0,
+        "title": "Expected Revision",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "remote_allowed",
+      "expected_revision"
+    ],
+    "title": "PolicyUpdate",
+    "type": "object"
+  },
+  "VisionResult": {
+    "$defs": {
+      "SourceRegion": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "native_bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Bbox"
+          },
+          "native_unit": {
+            "default": "pt",
+            "title": "Native Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "bbox"
+        ],
+        "title": "SourceRegion",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "knowledge.vision.result.v1",
+        "default": "knowledge.vision.result.v1",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "analysis_id": {
+        "title": "Analysis Id",
+        "type": "string"
+      },
+      "status": {
+        "const": "needs_review",
+        "default": "needs_review",
+        "title": "Status",
+        "type": "string"
+      },
+      "evidence_kind": {
+        "const": "vision_analysis",
+        "default": "vision_analysis",
+        "title": "Evidence Kind",
+        "type": "string"
+      },
+      "document_version_id": {
+        "title": "Document Version Id",
+        "type": "string"
+      },
+      "input_region": {
+        "$ref": "#/$defs/SourceRegion"
+      },
+      "observations": {
+        "items": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "maxItems": 20,
+        "title": "Observations",
+        "type": "array"
+      },
+      "interpretation": {
+        "maxLength": 6000,
+        "title": "Interpretation",
+        "type": "string"
+      },
+      "extracted_values": {
+        "items": {},
+        "maxItems": 0,
+        "title": "Extracted Values",
+        "type": "array"
+      },
+      "limitations": {
+        "items": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "maxItems": 20,
+        "title": "Limitations",
+        "type": "array"
+      },
+      "model_id": {
+        "title": "Model Id",
+        "type": "string"
+      },
+      "prompt_version": {
+        "title": "Prompt Version",
+        "type": "string"
+      },
+      "dependencies_complete": {
+        "const": true,
+        "default": true,
+        "title": "Dependencies Complete",
+        "type": "boolean"
+      },
+      "citation_authority": {
+        "const": false,
+        "default": false,
+        "title": "Citation Authority",
+        "type": "boolean"
+      },
+      "usage": {
+        "additionalProperties": true,
+        "title": "Usage",
+        "type": "object"
+      }
+    },
+    "required": [
+      "analysis_id",
+      "document_version_id",
+      "input_region",
+      "interpretation",
+      "model_id",
+      "prompt_version"
+    ],
+    "title": "VisionResult",
+    "type": "object"
+  }
+}

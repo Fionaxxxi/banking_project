@@ -1,0 +1,1493 @@
+[
+  {
+    "id": "selection-default",
+    "contract": "SourceSelection",
+    "payload": {},
+    "valid": true
+  },
+  {
+    "id": "selection-personal",
+    "contract": "SourceSelection",
+    "payload": {
+      "mode": "personal_only",
+      "personal_knowledge_base_ids": [
+        "A"
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "selection-all-denied",
+    "contract": "SourceSelection",
+    "payload": {
+      "mode": "all"
+    },
+    "valid": false
+  },
+  {
+    "id": "selection-private-empty",
+    "contract": "SourceSelection",
+    "payload": {
+      "mode": "personal_only"
+    },
+    "valid": false
+  },
+  {
+    "id": "selection-spoof-tenant",
+    "contract": "SourceSelection",
+    "payload": {
+      "tenant_id": "T2"
+    },
+    "valid": false
+  },
+  {
+    "id": "selection-mixed-explicit",
+    "contract": "SourceSelection",
+    "payload": {
+      "mode": "mixed",
+      "personal_knowledge_base_ids": [
+        "A"
+      ],
+      "enterprise_knowledge_base_ids": [
+        "E"
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "selection-scope-mismatch",
+    "contract": "SourceSelection",
+    "payload": {
+      "personal_knowledge_base_ids": [
+        "A"
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "document-valid",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "active",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "document-invalid-version",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 0,
+      "status": "active",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "document-invalid-status",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "complete",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "document-invalid-schema_version",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "document-ir.v1",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "active",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "document-invalid-location_status",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "active",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "unavailable",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "region-zero-page",
+    "contract": "Region",
+    "payload": {
+      "page_number": 0,
+      "bbox": [
+        0.1,
+        0.1,
+        0.9,
+        0.9
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "region-inverted",
+    "contract": "Region",
+    "payload": {
+      "page_number": 1,
+      "bbox": [
+        0.8,
+        0.1,
+        0.2,
+        0.9
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "region-out-of-bounds",
+    "contract": "Region",
+    "payload": {
+      "page_number": 1,
+      "bbox": [
+        0.1,
+        0.1,
+        1.2,
+        0.9
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "source-personal-owner-required",
+    "contract": "SourceRef",
+    "payload": {
+      "tenant_id": "T1",
+      "knowledge_base_id": "E",
+      "source_scope": "personal",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "valid": false
+  },
+  {
+    "id": "source-attachment-ttl-required",
+    "contract": "SourceRef",
+    "payload": {
+      "tenant_id": "T1",
+      "knowledge_base_id": "E",
+      "source_scope": "attachment",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "owner_user_id": "alice"
+    },
+    "valid": false
+  },
+  {
+    "id": "source-attachment-valid",
+    "contract": "SourceRef",
+    "payload": {
+      "tenant_id": "T1",
+      "knowledge_base_id": "E",
+      "source_scope": "attachment",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "owner_user_id": "alice",
+      "expires_at_ms": 1792400000000,
+      "attachment_context_id": "chat-001"
+    },
+    "valid": true
+  },
+  {
+    "id": "evidence-original",
+    "contract": "EvidenceV2",
+    "payload": {
+      "schema_version": "knowledge.evidence.v2",
+      "evidence_id": "ev-001",
+      "chunk_id": "chunk-001",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "evidence_type": "original",
+      "content": "收入 1,234 万元",
+      "location_status": "unavailable",
+      "source_regions": []
+    },
+    "valid": true
+  },
+  {
+    "id": "evidence-no-invented-lineage",
+    "contract": "EvidenceV2",
+    "payload": {
+      "schema_version": "knowledge.evidence.v2",
+      "evidence_id": "ev-001",
+      "chunk_id": "chunk-001",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "evidence_type": "original",
+      "content": "收入 1,234 万元",
+      "location_status": "unavailable",
+      "source_regions": []
+    },
+    "valid": false
+  },
+  {
+    "id": "evidence-derived-missing-dependency",
+    "contract": "EvidenceV2",
+    "payload": {
+      "schema_version": "knowledge.evidence.v2",
+      "evidence_id": "ev-001",
+      "chunk_id": "chunk-001",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "evidence_type": "visual_analysis",
+      "content": "收入 1,234 万元",
+      "location_status": "unavailable",
+      "source_regions": []
+    },
+    "valid": false
+  },
+  {
+    "id": "dependency-valid",
+    "contract": "DependencyV1",
+    "payload": {
+      "schema_version": "knowledge.dependency.v1",
+      "artifact_id": "artifact-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "dependency-empty",
+    "contract": "DependencyV1",
+    "payload": {
+      "schema_version": "knowledge.dependency.v1",
+      "artifact_id": "artifact-001",
+      "sources": []
+    },
+    "valid": false
+  },
+  {
+    "id": "dependency-cross-tenant",
+    "contract": "DependencyV1",
+    "payload": {
+      "schema_version": "knowledge.dependency.v1",
+      "artifact_id": "artifact-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "tenant_id": "T2",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-002",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "id": "evidence-derived-valid",
+    "contract": "EvidenceV2",
+    "payload": {
+      "schema_version": "knowledge.evidence.v2",
+      "evidence_id": "ev-001",
+      "chunk_id": "chunk-001",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "evidence_type": "visual_analysis",
+      "content": "收入 1,234 万元",
+      "location_status": "unavailable",
+      "source_regions": [],
+      "dependency": {
+        "schema_version": "knowledge.dependency.v1",
+        "artifact_id": "artifact-001",
+        "sources": [
+          {
+            "tenant_id": "T1",
+            "knowledge_base_id": "E",
+            "source_scope": "enterprise",
+            "document_id": "doc-001",
+            "document_version_id": "dv-001",
+            "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    },
+    "valid": true
+  },
+  {
+    "id": "state-uploaded",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "uploaded",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-validating",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "validating",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-parsing",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "parsing",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-quality_review",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "quality_review",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-chunking",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "chunking",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-indexing",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "indexing",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-ready",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "ready",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-active",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "active",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-needs_review",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "needs_review",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-failed",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "failed",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-cancelled",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "cancelled",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-stale",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "stale",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "state-deleted",
+    "contract": "DocumentV2",
+    "payload": {
+      "schema_version": "knowledge.document.v2",
+      "source": {
+        "tenant_id": "T1",
+        "knowledge_base_id": "E",
+        "source_scope": "enterprise",
+        "document_id": "doc-001",
+        "document_version_id": "dv-001",
+        "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "version": 1,
+      "status": "deleted",
+      "parse_run_id": "parse-001",
+      "projection_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "display_text": "收入 1,234 万元",
+      "index_text": "2025 收入 1,234 万元",
+      "structured_data": {
+        "raw_value": "1,234",
+        "normalized_value": 1234,
+        "unit": "万元"
+      },
+      "location_status": "available",
+      "source_regions": [
+        {
+          "page_number": 1,
+          "bbox": [
+            0.1,
+            0.2,
+            0.8,
+            0.4
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "id": "budget-valid",
+    "contract": "Budget",
+    "payload": {
+      "max_pages": 200,
+      "timeout_seconds": 180,
+      "max_visual_calls": 0,
+      "max_tokens": 10000
+    },
+    "valid": true
+  },
+  {
+    "id": "budget-negative",
+    "contract": "Budget",
+    "payload": {
+      "max_pages": 200,
+      "timeout_seconds": 180,
+      "max_visual_calls": -1,
+      "max_tokens": 10000
+    },
+    "valid": false
+  },
+  {
+    "id": "manifest-valid",
+    "contract": "AuthorizedSourceManifest",
+    "payload": {
+      "schema_version": "knowledge.authorized_manifest.v1",
+      "manifest_id": "manifest-001",
+      "tenant_id": "T1",
+      "actor_user_id": "alice",
+      "trace_id": "trace-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "policy_epoch": 1,
+      "issued_at_ms": 1000,
+      "expires_at_ms": 2000,
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      }
+    },
+    "valid": true
+  },
+  {
+    "id": "manifest-other-tenant",
+    "contract": "AuthorizedSourceManifest",
+    "payload": {
+      "schema_version": "knowledge.authorized_manifest.v1",
+      "manifest_id": "manifest-001",
+      "tenant_id": "T2",
+      "actor_user_id": "alice",
+      "trace_id": "trace-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "policy_epoch": 1,
+      "issued_at_ms": 1000,
+      "expires_at_ms": 2000,
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      }
+    },
+    "valid": false
+  },
+  {
+    "id": "manifest-other-owner",
+    "contract": "AuthorizedSourceManifest",
+    "payload": {
+      "schema_version": "knowledge.authorized_manifest.v1",
+      "manifest_id": "manifest-001",
+      "tenant_id": "T1",
+      "actor_user_id": "alice",
+      "trace_id": "trace-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "personal",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "owner_user_id": "bob"
+        }
+      ],
+      "policy_epoch": 1,
+      "issued_at_ms": 1000,
+      "expires_at_ms": 2000,
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      }
+    },
+    "valid": false
+  },
+  {
+    "id": "manifest-expired",
+    "contract": "AuthorizedSourceManifest",
+    "payload": {
+      "schema_version": "knowledge.authorized_manifest.v1",
+      "manifest_id": "manifest-001",
+      "tenant_id": "T1",
+      "actor_user_id": "alice",
+      "trace_id": "trace-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "policy_epoch": 1,
+      "issued_at_ms": 1000,
+      "expires_at_ms": 1000,
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      }
+    },
+    "valid": false
+  },
+  {
+    "id": "manifest-outlives-attachment",
+    "contract": "AuthorizedSourceManifest",
+    "payload": {
+      "schema_version": "knowledge.authorized_manifest.v1",
+      "manifest_id": "manifest-001",
+      "tenant_id": "T1",
+      "actor_user_id": "alice",
+      "trace_id": "trace-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "attachment",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "owner_user_id": "alice",
+          "attachment_context_id": "chat-a",
+          "expires_at_ms": 1500
+        }
+      ],
+      "policy_epoch": 1,
+      "issued_at_ms": 1000,
+      "expires_at_ms": 2000,
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      }
+    },
+    "valid": false
+  },
+  {
+    "id": "manifest-duplicate",
+    "contract": "AuthorizedSourceManifest",
+    "payload": {
+      "schema_version": "knowledge.authorized_manifest.v1",
+      "manifest_id": "manifest-001",
+      "tenant_id": "T1",
+      "actor_user_id": "alice",
+      "trace_id": "trace-001",
+      "sources": [
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "tenant_id": "T1",
+          "knowledge_base_id": "E",
+          "source_scope": "enterprise",
+          "document_id": "doc-001",
+          "document_version_id": "dv-001",
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "policy_epoch": 1,
+      "issued_at_ms": 1000,
+      "expires_at_ms": 2000,
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      }
+    },
+    "valid": false
+  },
+  {
+    "id": "upload-create",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "create_document"
+    },
+    "valid": true
+  },
+  {
+    "id": "upload-spoof-owner",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "create_document",
+      "owner_user_id": "bob"
+    },
+    "valid": false
+  },
+  {
+    "id": "upload-spoof-object",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "create_document",
+      "object_key": "/etc/passwd"
+    },
+    "valid": false
+  },
+  {
+    "id": "upload-version",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "create_version",
+      "document_id": "doc-001",
+      "expected_version": 1
+    },
+    "valid": true
+  },
+  {
+    "id": "upload-version-missing-target",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "create_version"
+    },
+    "valid": false
+  },
+  {
+    "id": "upload-copy",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "save_attachment",
+      "attachment_id": "att-001",
+      "copy_permission_ref": "copy-001"
+    },
+    "valid": true
+  },
+  {
+    "id": "upload-copy-without-permission",
+    "contract": "UploadIntent",
+    "payload": {
+      "schema_version": "knowledge.upload.request.v1",
+      "source_scope": "personal",
+      "knowledge_base_id": "A",
+      "idempotency_key": "key-001",
+      "operation": "save_attachment",
+      "attachment_id": "att-001"
+    },
+    "valid": false
+  },
+  {
+    "id": "upload-accepted",
+    "contract": "UploadAccepted",
+    "payload": {
+      "schema_version": "knowledge.upload.v1",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "version": 1,
+      "job_id": "job-001",
+      "status": "queued",
+      "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "duplicate_of": null
+    },
+    "valid": true
+  },
+  {
+    "id": "upload-response-leaks-key",
+    "contract": "UploadAccepted",
+    "payload": {
+      "schema_version": "knowledge.upload.v1",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "version": 1,
+      "job_id": "job-001",
+      "status": "queued",
+      "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "duplicate_of": null,
+      "object_key": "internal"
+    },
+    "valid": false
+  },
+  {
+    "id": "parse-request",
+    "contract": "ParseRequest",
+    "payload": {
+      "schema_version": "knowledge.parse.request.v1",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "parse_run_id": "parse-001",
+      "source_object_ref": "obj-001",
+      "parser_profile": "financial_pdf_v1",
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      },
+      "trace_id": "trace-001"
+    },
+    "valid": true
+  },
+  {
+    "id": "parse-arbitrary-path",
+    "contract": "ParseRequest",
+    "payload": {
+      "schema_version": "knowledge.parse.request.v1",
+      "document_id": "doc-001",
+      "document_version_id": "dv-001",
+      "parse_run_id": "parse-001",
+      "source_object_ref": "obj-001",
+      "parser_profile": "financial_pdf_v1",
+      "budget": {
+        "max_pages": 200,
+        "timeout_seconds": 180,
+        "max_visual_calls": 0,
+        "max_tokens": 10000
+      },
+      "trace_id": "trace-001",
+      "path": "C:/private.pdf"
+    },
+    "valid": false
+  },
+  {
+    "id": "span-codepoint",
+    "contract": "SourceSpan",
+    "payload": {
+      "block_id": "block-001",
+      "start": 0,
+      "end": 2,
+      "unit": "unicode_code_point"
+    },
+    "valid": true
+  },
+  {
+    "id": "span-utf16-denied",
+    "contract": "SourceSpan",
+    "payload": {
+      "block_id": "block-001",
+      "start": 0,
+      "end": 2,
+      "unit": "utf16"
+    },
+    "valid": false
+  },
+  {
+    "id": "span-empty",
+    "contract": "SourceSpan",
+    "payload": {
+      "block_id": "block-001",
+      "start": 1,
+      "end": 1,
+      "unit": "unicode_code_point"
+    },
+    "valid": false
+  },
+  {
+    "id": "coverage-complete",
+    "contract": "ParseCoverage",
+    "payload": {
+      "total_pages": 2,
+      "processed_pages": [
+        1,
+        2
+      ],
+      "failed_pages": [],
+      "coverage_status": "complete"
+    },
+    "valid": true
+  },
+  {
+    "id": "coverage-partial",
+    "contract": "ParseCoverage",
+    "payload": {
+      "total_pages": 2,
+      "processed_pages": [
+        1
+      ],
+      "failed_pages": [
+        2
+      ],
+      "coverage_status": "partial"
+    },
+    "valid": true
+  },
+  {
+    "id": "coverage-silent-page-loss",
+    "contract": "ParseCoverage",
+    "payload": {
+      "total_pages": 2,
+      "processed_pages": [
+        1
+      ],
+      "failed_pages": [],
+      "coverage_status": "complete"
+    },
+    "valid": false
+  },
+  {
+    "id": "coverage-overlap",
+    "contract": "ParseCoverage",
+    "payload": {
+      "total_pages": 2,
+      "processed_pages": [
+        1,
+        2
+      ],
+      "failed_pages": [
+        2
+      ],
+      "coverage_status": "partial"
+    },
+    "valid": false
+  }
+]

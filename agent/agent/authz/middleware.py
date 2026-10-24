@@ -16,6 +16,12 @@ class AccessContextMiddleware(BaseHTTPMiddleware):
             if settings.AUTH_MODE.lower() in {"jwt", "oidc", "production"}:
                 if not bearer.lower().startswith("bearer "): raise JWTValidationError("missing bearer token")
                 context = access_context_from_token(bearer[7:].strip())
+                # Only the trusted BFF signs this role. Register new session
+                # principals once; a disabled account is never reactivated.
+                if 'web_session' in context.roles and settings.DATABASE_URL:
+                    import psycopg
+                    with psycopg.connect(settings.DATABASE_URL) as conn:
+                        conn.execute('INSERT INTO users(tenant_id,user_id,name) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING',(context.tenant_id,context.user_id,'Web session'))
                 context.trace_id = trace_id
                 request.state.access_context = context
                 request.state.access_context_token = current_access_context.set(context)

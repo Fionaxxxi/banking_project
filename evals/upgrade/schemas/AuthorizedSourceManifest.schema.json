@@ -1,0 +1,206 @@
+{
+  "$defs": {
+    "Budget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_pages": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Pages",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "max_visual_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Visual Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_pages",
+        "timeout_seconds"
+      ],
+      "title": "Budget",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "tenant_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "knowledge_base_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Knowledge Base Id",
+          "type": "string"
+        },
+        "source_scope": {
+          "enum": [
+            "enterprise",
+            "personal",
+            "attachment"
+          ],
+          "title": "Source Scope",
+          "type": "string"
+        },
+        "owner_user_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner User Id"
+        },
+        "document_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "document_version_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Document Version Id",
+          "type": "string"
+        },
+        "content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At Ms"
+        },
+        "attachment_context_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attachment Context Id"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "knowledge_base_id",
+        "source_scope",
+        "document_id",
+        "document_version_id",
+        "content_hash"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Internal only. A structurally valid manifest is not authorization proof.",
+  "properties": {
+    "schema_version": {
+      "const": "knowledge.authorized_manifest.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "manifest_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Manifest Id",
+      "type": "string"
+    },
+    "tenant_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Tenant Id",
+      "type": "string"
+    },
+    "actor_user_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Actor User Id",
+      "type": "string"
+    },
+    "trace_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "policy_epoch": {
+      "minimum": 1,
+      "title": "Policy Epoch",
+      "type": "integer"
+    },
+    "issued_at_ms": {
+      "minimum": 0,
+      "title": "Issued At Ms",
+      "type": "integer"
+    },
+    "expires_at_ms": {
+      "minimum": 0,
+      "title": "Expires At Ms",
+      "type": "integer"
+    },
+    "budget": {
+      "$ref": "#/$defs/Budget"
+    }
+  },
+  "required": [
+    "schema_version",
+    "manifest_id",
+    "tenant_id",
+    "actor_user_id",
+    "trace_id",
+    "sources",
+    "policy_epoch",
+    "issued_at_ms",
+    "expires_at_ms",
+    "budget"
+  ],
+  "title": "AuthorizedSourceManifest",
+  "type": "object"
+}

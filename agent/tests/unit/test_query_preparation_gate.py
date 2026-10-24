@@ -62,3 +62,17 @@ def test_gate_keeps_follow_up_or_history_on_preparation_path() -> None:
 
 def test_gate_rejects_unreliable_or_non_english_text() -> None:
     assert QueryPreparationGate.can_bypass("��������", [], _intent()) is False
+
+
+def test_long_standalone_question_preserves_source_and_unit_instructions():
+    query=('What were Example Financial Group cash balances in fiscal 2024? '
+           'Use only the uploaded annual report, retain the original USD million units, '
+           'and cite the supporting source passage in the final English answer.')
+    assert 160 < len(query) < 512
+    assert QueryPreparationGate.can_bypass(query, [], _intent())
+    assert not QueryPreparationGate.can_bypass(query, [{'role':'user','content':'Earlier context'}], _intent())
+
+
+def test_long_question_cannot_bypass_complexity_and_size_guards():
+    assert not QueryPreparationGate.can_bypass('Compare the two reports. '+'Source details '*20, [], _intent())
+    assert not QueryPreparationGate.can_bypass('What were cash balances? '+'x'*512, [], _intent())

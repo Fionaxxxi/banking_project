@@ -18,6 +18,7 @@ export default defineHandler(async (event) => {
       parts: z.array(z.any()).optional()
     })).optional()
   }).parse)
+  if (messages?.some(message => message.role !== 'user')) throw new HTTPError({ statusCode: 409, statusMessage: '不能把浏览器提交的回答保存为已核验回答，请在原会话中继续提问' })
 
   const selPrefix = (selectedText || '').trim()
   const qPart = (initialQuery || '').trim()

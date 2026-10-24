@@ -1,0 +1,1242 @@
+{
+  "schema_version": "knowledge.source_inventory.v1",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/admin/users",
+      "handler": "users",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users",
+      "handler": "users",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 29
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/users",
+      "handler": "create_user",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 31
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users",
+      "handler": "create_user",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 31
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/departments",
+      "handler": "departments",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/departments",
+      "handler": "departments",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 33
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/departments",
+      "handler": "create_department",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/departments",
+      "handler": "create_department",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 35
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/documents/acl",
+      "handler": "configure_document_acl",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 37
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/documents/acl",
+      "handler": "configure_document_acl",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 37
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/research-approval-policy",
+      "handler": "research_approval_policy",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 41
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/research-approval-policy",
+      "handler": "research_approval_policy",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 41
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/research-approval-policy",
+      "handler": "configure_research_approval_policy",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 43
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/research-approval-policy",
+      "handler": "configure_research_approval_policy",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 43
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/research-approvers",
+      "handler": "research_approvers",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 45
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/research-approvers",
+      "handler": "research_approvers",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 45
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/research-approvers",
+      "handler": "configure_research_approver",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 47
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/research-approvers",
+      "handler": "configure_research_approver",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 47
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/research/runtime",
+      "handler": "research_runtime",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 50
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/research/runtime",
+      "handler": "research_runtime",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 50
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/platform/runtime",
+      "handler": "platform_runtime",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 74
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/platform/runtime",
+      "handler": "platform_runtime",
+      "source": "agent/agent/api/admin_routes.py",
+      "line": 74
+    },
+    {
+      "method": "GET",
+      "path": "/api/access/documents",
+      "handler": "accessible_documents",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 18
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/access/documents",
+      "handler": "accessible_documents",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 18
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat",
+      "handler": "chat",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 30
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat",
+      "handler": "chat",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 30
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/history",
+      "handler": "chat_history",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 58
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/chat/history",
+      "handler": "chat_history",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 58
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/chat/memory/{session_id}",
+      "handler": "clear_chat_memory",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 66
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/chat/memory/{session_id}",
+      "handler": "clear_chat_memory",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 66
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/memory/profile",
+      "handler": "memory_profile",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 77
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/chat/memory/profile",
+      "handler": "memory_profile",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 77
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/memory/facts",
+      "handler": "memory_facts",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 82
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/chat/memory/facts",
+      "handler": "memory_facts",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 82
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/chat/memory/facts/{fact_id}",
+      "handler": "forget_memory_fact",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 87
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/chat/memory/facts/{fact_id}",
+      "handler": "forget_memory_fact",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 87
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools",
+      "handler": "list_available_tools",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 93
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tools",
+      "handler": "list_available_tools",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 93
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/stream",
+      "handler": "chat_stream",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 100
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/chat/stream",
+      "handler": "chat_stream",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 100
+    },
+    {
+      "method": "POST",
+      "path": "/api/topics/summarize",
+      "handler": "summarize_topic",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 160
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/topics/summarize",
+      "handler": "summarize_topic",
+      "source": "agent/agent/api/chat_routes.py",
+      "line": 160
+    },
+    {
+      "method": "GET",
+      "path": "/api/documents",
+      "handler": "list_knowledge_documents",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 52
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents",
+      "handler": "list_knowledge_documents",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 52
+    },
+    {
+      "method": "GET",
+      "path": "/api/documents/{doc_id}",
+      "handler": "view_document",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 152
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents/{doc_id}",
+      "handler": "view_document",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 152
+    },
+    {
+      "method": "GET",
+      "path": "/api/documents/{doc_id}/source",
+      "handler": "view_document_source",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 188
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/documents/{doc_id}/source",
+      "handler": "view_document_source",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 188
+    },
+    {
+      "method": "POST",
+      "path": "/api/documents/upload",
+      "handler": "upload_document",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 216
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/documents/upload",
+      "handler": "upload_document",
+      "source": "agent/agent/api/document_routes.py",
+      "line": 216
+    },
+    {
+      "method": "GET",
+      "path": "/api/jobs",
+      "handler": "list_jobs",
+      "source": "agent/agent/api/job_routes.py",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/jobs",
+      "handler": "list_jobs",
+      "source": "agent/agent/api/job_routes.py",
+      "line": 33
+    },
+    {
+      "method": "GET",
+      "path": "/api/jobs/{job_id}",
+      "handler": "get_job",
+      "source": "agent/agent/api/job_routes.py",
+      "line": 51
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/jobs/{job_id}",
+      "handler": "get_job",
+      "source": "agent/agent/api/job_routes.py",
+      "line": 51
+    },
+    {
+      "method": "POST",
+      "path": "/api/jobs/{job_id}/cancel",
+      "handler": "cancel_job",
+      "source": "agent/agent/api/job_routes.py",
+      "line": 63
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/jobs/{job_id}/cancel",
+      "handler": "cancel_job",
+      "source": "agent/agent/api/job_routes.py",
+      "line": 63
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/jobs",
+      "handler": "create_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 39
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/research/jobs",
+      "handler": "create_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 39
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/jobs/{research_id}",
+      "handler": "get_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 52
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/jobs/{research_id}",
+      "handler": "get_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 52
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/jobs/{research_id}/approve",
+      "handler": "approve_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 57
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/research/jobs/{research_id}/approve",
+      "handler": "approve_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 57
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/jobs/{research_id}/approval",
+      "handler": "get_approval",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 70
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/jobs/{research_id}/approval",
+      "handler": "get_approval",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 70
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/approvals/pending",
+      "handler": "pending_approvals",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 105
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/approvals/pending",
+      "handler": "pending_approvals",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 105
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/jobs/{research_id}/approvals",
+      "handler": "approval_audit",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 122
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/jobs/{research_id}/approvals",
+      "handler": "approval_audit",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 122
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/research/jobs/{research_id}/plan",
+      "handler": "update_plan",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 128
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/research/jobs/{research_id}/plan",
+      "handler": "update_plan",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 128
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/jobs/{research_id}/approval/decisions",
+      "handler": "decide_approval",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 139
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/research/jobs/{research_id}/approval/decisions",
+      "handler": "decide_approval",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 139
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/jobs/{research_id}/run",
+      "handler": "run_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 166
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/research/jobs/{research_id}/run",
+      "handler": "run_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 166
+    },
+    {
+      "method": "POST",
+      "path": "/api/research/jobs/{research_id}/cancel",
+      "handler": "cancel_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 172
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/research/jobs/{research_id}/cancel",
+      "handler": "cancel_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 172
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/jobs/{research_id}/events",
+      "handler": "job_events",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 178
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/jobs/{research_id}/events",
+      "handler": "job_events",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 178
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/jobs/{research_id}/export",
+      "handler": "export_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/jobs/{research_id}/export",
+      "handler": "export_job",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 201
+    },
+    {
+      "method": "GET",
+      "path": "/api/research/jobs/{research_id}/evidence",
+      "handler": "job_evidence",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 215
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/research/jobs/{research_id}/evidence",
+      "handler": "job_evidence",
+      "source": "agent/agent/api/research_routes.py",
+      "line": 215
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "handler": "health",
+      "source": "agent/app.py",
+      "line": 148
+    },
+    {
+      "method": "GET",
+      "path": "/live",
+      "handler": "liveness",
+      "source": "agent/app.py",
+      "line": 153
+    },
+    {
+      "method": "GET",
+      "path": "/metrics",
+      "handler": "metrics_endpoint",
+      "source": "agent/app.py",
+      "line": 158
+    },
+    {
+      "method": "GET",
+      "path": "/ready",
+      "handler": "readiness",
+      "source": "agent/app.py",
+      "line": 167
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/health/dependencies",
+      "handler": "deep_dependency_health",
+      "source": "agent/app.py",
+      "line": 189
+    }
+  ],
+  "models": [
+    {
+      "name": "ChatRequest",
+      "fields": {
+        "query": "str",
+        "mode": "Literal['chat', 'deep_research']",
+        "session_id": "Optional[str]",
+        "top_k": "int",
+        "filters": "Optional[dict[str, Any]]",
+        "stream": "bool",
+        "retrieval_mode": "Literal['vector', 'bm25', 'hybrid']",
+        "topic_id": "Optional[str]",
+        "weight_mode": "Optional[Literal['deeper', 'auto', 'wider']]",
+        "topic_doc_ids": "Optional[list[str]]",
+        "topic_titles": "Optional[list[str]]",
+        "consecutive_no_new_docs_count": "int",
+        "is_first_message": "Optional[bool]"
+      },
+      "source": "agent/agent/schemas/chat.py",
+      "line": 6
+    },
+    {
+      "name": "Citation",
+      "fields": {
+        "citation_id": "int",
+        "title": "str",
+        "source_url": "Optional[str]",
+        "doc_id": "str",
+        "chunk_id": "str",
+        "score": "Optional[float]",
+        "snippet": "Optional[str]",
+        "page_start": "int | None",
+        "page_end": "int | None",
+        "cell_range": "str",
+        "table_id": "str"
+      },
+      "source": "agent/agent/schemas/chat.py",
+      "line": 22
+    },
+    {
+      "name": "ChatResponse",
+      "fields": {
+        "trace_id": "str",
+        "status": "str",
+        "answer": "str",
+        "message": "str",
+        "citations": "list[Citation]",
+        "chat_title": "Optional[str]",
+        "retrieval_metrics": "dict[str, Any]",
+        "performance_metrics": "dict[str, Any]"
+      },
+      "source": "agent/agent/schemas/chat.py",
+      "line": 36
+    },
+    {
+      "name": "Evidence",
+      "fields": {
+        "doc_id": "str",
+        "chunk_id": "str",
+        "chunk_index": "int",
+        "title": "str",
+        "content": "str",
+        "page_start": "int | None",
+        "page_end": "int | None",
+        "cell_range": "str",
+        "table_id": "str",
+        "source_url": "str",
+        "score": "float",
+        "retrieval_query": "str",
+        "retrieval_mode": "str",
+        "retrieval_attempt": "int"
+      },
+      "source": "agent/agent/schemas/tool_execution.py",
+      "line": 8
+    },
+    {
+      "name": "ToolExecutionResult",
+      "fields": {
+        "tool_call_id": "str",
+        "tool_name": "str",
+        "success": "bool",
+        "data": "dict[str, Any] | None",
+        "evidence": "list[Evidence]",
+        "error_code": "str",
+        "error_message": "str",
+        "elapsed_ms": "int"
+      },
+      "source": "agent/agent/schemas/tool_execution.py",
+      "line": 43
+    },
+    {
+      "name": "QueryIntent",
+      "fields": {},
+      "source": "agent/agent/schemas/query_plan.py",
+      "line": 8
+    },
+    {
+      "name": "QueryPlan",
+      "fields": {
+        "original_query": "str",
+        "standalone_query": "str",
+        "intent": "QueryIntent",
+        "intent_confidence": "float",
+        "is_follow_up": "bool",
+        "is_clarification_reply": "bool",
+        "needs_clarification": "bool",
+        "clarification_question": "str",
+        "ambiguity_reason": "str",
+        "sub_queries": "list[str]",
+        "filters": "dict[str, Any]",
+        "_subquery_intent_hints": "dict[str, QueryIntent]"
+      },
+      "source": "agent/agent/schemas/query_plan.py",
+      "line": 20
+    },
+    {
+      "name": "BlockType",
+      "fields": {},
+      "source": "data-pipeline/models/document.py",
+      "line": 9
+    },
+    {
+      "name": "ContentBlock",
+      "fields": {
+        "block_type": "BlockType",
+        "level": "int",
+        "text": "str",
+        "rows": "list[list[str]]",
+        "headers": "list[str]",
+        "bold": "bool",
+        "italic": "bool",
+        "page_number": "int | None",
+        "section_path": "list[str]",
+        "block_id": "str",
+        "table_id": "str",
+        "cell_range": "str",
+        "unit": "str",
+        "metadata": "dict",
+        "cells": "list['CellIR']"
+      },
+      "source": "data-pipeline/models/document.py",
+      "line": 19
+    },
+    {
+      "name": "Chunk",
+      "fields": {
+        "index": "int",
+        "text": "str",
+        "chunk_id": "str",
+        "parent_id": "str",
+        "parent_text": "str",
+        "section_path": "list[str]",
+        "heading": "str",
+        "chunk_type": "str",
+        "previous_chunk_id": "str",
+        "next_chunk_id": "str",
+        "page_start": "int | None",
+        "page_end": "int | None",
+        "token_count": "int",
+        "table_id": "str",
+        "cell_range": "str",
+        "metadata": "dict"
+      },
+      "source": "data-pipeline/models/document.py",
+      "line": 88
+    },
+    {
+      "name": "CellIR",
+      "fields": {
+        "cell_id": "str",
+        "row_index": "int",
+        "column_index": "int",
+        "row_key": "str",
+        "column_key": "str",
+        "raw_value": "str",
+        "normalized_value": "str",
+        "unit": "str",
+        "data_type": "str",
+        "cell_range": "str",
+        "formula": "str",
+        "sheet_name": "str",
+        "page_number": "int | None",
+        "confidence": "float | None",
+        "source_ref": "str",
+        "metadata": "dict"
+      },
+      "source": "data-pipeline/models/document.py",
+      "line": 108
+    },
+    {
+      "name": "TableIR",
+      "fields": {
+        "table_id": "str",
+        "headers": "list[str]",
+        "cells": "list[CellIR]",
+        "quality_score": "float",
+        "warnings": "list[str]",
+        "metadata": "dict"
+      },
+      "source": "data-pipeline/models/document.py",
+      "line": 127
+    },
+    {
+      "name": "Document",
+      "fields": {
+        "doc_id": "str",
+        "title": "str",
+        "content": "str",
+        "space": "str",
+        "address": "str",
+        "last_updated": "str",
+        "chunks": "list[Chunk]",
+        "source_url": "str",
+        "content_blocks": "list[ContentBlock]",
+        "metadata": "dict",
+        "schema_version": "str",
+        "classification": "str",
+        "access_resource_id": "str"
+      },
+      "source": "data-pipeline/models/document.py",
+      "line": 139
+    },
+    {
+      "name": "ResearchStatus",
+      "fields": {},
+      "source": "agent/agent/research/schemas.py",
+      "line": 7
+    },
+    {
+      "name": "TaskStatus",
+      "fields": {},
+      "source": "agent/agent/research/schemas.py",
+      "line": 11
+    },
+    {
+      "name": "ApprovalStage",
+      "fields": {},
+      "source": "agent/agent/research/schemas.py",
+      "line": 15
+    },
+    {
+      "name": "ApprovalDecision",
+      "fields": {},
+      "source": "agent/agent/research/schemas.py",
+      "line": 22
+    },
+    {
+      "name": "ResearchRequest",
+      "fields": {
+        "query": "str",
+        "user_id": "str",
+        "tenant_id": "str",
+        "source_scope": "list[str]",
+        "require_approval": "bool",
+        "require_evidence_approval": "bool",
+        "require_report_approval": "bool",
+        "requester_department_id": "str",
+        "requester_roles": "list[str]",
+        "approval_timeout_seconds": "int",
+        "approval_timeout_action": "str",
+        "report_format": "str",
+        "priority": "int"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 30
+    },
+    {
+      "name": "ReportSpec",
+      "fields": {
+        "format": "str",
+        "title": "str",
+        "sections": "list[str]"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 46
+    },
+    {
+      "name": "ResearchTask",
+      "fields": {
+        "task_id": "str",
+        "question": "str",
+        "purpose": "str",
+        "dependencies": "list[str]",
+        "source_scope": "list[str]",
+        "acceptance_criteria": "list[str]",
+        "planned_tools": "list[str]",
+        "expected_output": "str",
+        "verification_steps": "list[str]",
+        "tool_trace": "list[dict]",
+        "max_searches": "int",
+        "status": "TaskStatus",
+        "evidence_ids": "list[str]",
+        "attempts": "int",
+        "critical": "bool"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 52
+    },
+    {
+      "name": "ResearchPlan",
+      "fields": {
+        "research_id": "str",
+        "objective": "str",
+        "report_spec": "ReportSpec",
+        "tasks": "list[ResearchTask]",
+        "source_scope": "list[str]",
+        "max_total_searches": "int",
+        "max_parallel_tasks": "int",
+        "status": "str",
+        "version": "int"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 70
+    },
+    {
+      "name": "ResearchPlanPatch",
+      "fields": {
+        "objective": "str | None",
+        "tasks": "list[ResearchTask] | None",
+        "source_scope": "list[str] | None",
+        "max_total_searches": "int | None",
+        "max_parallel_tasks": "int | None",
+        "report_spec": "ReportSpec | None",
+        "expected_version": "int"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 82
+    },
+    {
+      "name": "ResearchApprovalDecision",
+      "fields": {
+        "decision": "ApprovalDecision",
+        "expected_version": "int",
+        "comment": "str",
+        "plan_patch": "ResearchPlanPatch | None",
+        "replan_query": "str | None",
+        "excluded_evidence_ids": "list[str]",
+        "rerun_task_ids": "list[str]",
+        "section_feedback": "dict[str, str]",
+        "idempotency_key": "str"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 92
+    },
+    {
+      "name": "ResearchApprovalRecord",
+      "fields": {
+        "approval_id": "str",
+        "stage": "ApprovalStage",
+        "decision": "ApprovalDecision",
+        "actor_user_id": "str",
+        "comment": "str",
+        "before_plan_version": "int",
+        "after_plan_version": "int",
+        "decided_at": "datetime",
+        "actor_department_id": "str",
+        "actor_roles": "list[str]",
+        "authorization_reason": "str"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 104
+    },
+    {
+      "name": "ResearchBudgetUsage",
+      "fields": {
+        "approved_searches": "int",
+        "consumed_searches": "int",
+        "external_searches": "int"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 118
+    },
+    {
+      "name": "ResearchPendingChange",
+      "fields": {
+        "reason": "str",
+        "requested_sources": "list[str]",
+        "current_budget": "int",
+        "requested_budget": "int",
+        "remaining_task_ids": "list[str]"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 124
+    },
+    {
+      "name": "EvidenceConflict",
+      "fields": {
+        "claim_key": "str",
+        "evidence_ids": "list[str]",
+        "values": "list[str]"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 132
+    },
+    {
+      "name": "EvidenceReviewSummary",
+      "fields": {
+        "total_count": "int",
+        "included_count": "int",
+        "covered_task_ids": "list[str]",
+        "missing_task_ids": "list[str]",
+        "source_distribution": "dict[str, int]",
+        "conflicts": "list[EvidenceConflict]"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 138
+    },
+    {
+      "name": "ResearchJob",
+      "fields": {
+        "research_id": "str",
+        "request": "ResearchRequest",
+        "plan": "ResearchPlan | None",
+        "status": "ResearchStatus",
+        "evidence_ids": "list[str]",
+        "report": "str",
+        "error": "str",
+        "failure_category": "str",
+        "version": "int",
+        "replan_count": "int",
+        "checkpoint_id": "str",
+        "approval_stage": "ApprovalStage | None",
+        "approval_request_id": "str",
+        "approved_plan_version": "int",
+        "approval_history": "list[ResearchApprovalRecord]",
+        "approved_source_scope": "list[str]",
+        "budget_usage": "ResearchBudgetUsage",
+        "pending_change": "ResearchPendingChange | None",
+        "continue_with_gaps": "bool",
+        "run_generation": "int",
+        "execution_phase": "str",
+        "evidence_payloads": "dict[str, dict]",
+        "excluded_evidence_ids": "list[str]",
+        "evidence_review": "EvidenceReviewSummary | None",
+        "draft_report": "str",
+        "report_version": "int",
+        "approved_report_version": "int",
+        "section_feedback": "dict[str, str]",
+        "approval_requested_at": "datetime | None",
+        "approval_expires_at": "datetime | None",
+        "approval_timeout_action": "str",
+        "approval_overdue": "bool",
+        "processed_decision_keys": "list[str]",
+        "created_at": "datetime",
+        "updated_at": "datetime"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 147
+    },
+    {
+      "name": "ResearchEvent",
+      "fields": {
+        "event": "str",
+        "research_id": "str",
+        "status": "ResearchStatus",
+        "message": "str",
+        "data": "dict",
+        "timestamp": "datetime"
+      },
+      "source": "agent/agent/research/schemas.py",
+      "line": 185
+    },
+    {
+      "name": "JobStatus",
+      "fields": {},
+      "source": "agent/agent/jobs/models.py",
+      "line": 9
+    },
+    {
+      "name": "JobCreate",
+      "fields": {
+        "tenant_id": "str",
+        "job_type": "str",
+        "resource_id": "str",
+        "payload": "dict[str, Any]",
+        "priority": "int",
+        "max_attempts": "int",
+        "idempotency_key": "str",
+        "trace_id": "str"
+      },
+      "source": "agent/agent/jobs/models.py",
+      "line": 18
+    },
+    {
+      "name": "JobRecord",
+      "fields": {
+        "id": "str",
+        "tenant_id": "str",
+        "job_type": "str",
+        "resource_id": "str",
+        "status": "JobStatus",
+        "priority": "int",
+        "progress": "int",
+        "payload": "dict[str, Any]",
+        "checkpoint": "dict[str, Any]",
+        "result": "dict[str, Any]",
+        "attempt": "int",
+        "max_attempts": "int",
+        "idempotency_key": "str",
+        "worker_id": "str | None",
+        "trace_id": "str",
+        "error_category": "str | None",
+        "error_message": "str | None",
+        "cancel_requested": "bool",
+        "version": "int",
+        "created_at": "str",
+        "updated_at": "str"
+      },
+      "source": "agent/agent/jobs/models.py",
+      "line": 29
+    }
+  ],
+  "tables": [
+    {
+      "name": "research_jobs",
+      "source": "deploy/postgres/001_research.sql",
+      "definition": "id TEXT PRIMARY KEY,\n    tenant_id TEXT NOT NULL DEFAULT 'default',\n    status TEXT NOT NULL DEFAULT 'queued',\n    version INTEGER NOT NULL DEFAULT 0,\n    payload JSONB NOT NULL,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "cd5b0f534e1c77a231d4f55a4d1b72e2f45c3ab6f0ded3b9932f36c1c4c250ba"
+    },
+    {
+      "name": "research_events",
+      "source": "deploy/postgres/001_research.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    research_id TEXT NOT NULL REFERENCES research_jobs(id) ON DELETE CASCADE,\n    source_key TEXT,\n    payload JSONB NOT NULL,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "6cb411b7a0dc7c3623ddeba85960a05169fd33de5f04fc712fe81eb0a8dd6196"
+    },
+    {
+      "name": "research_checkpoints",
+      "source": "deploy/postgres/001_research.sql",
+      "definition": "id TEXT PRIMARY KEY,\n    research_id TEXT NOT NULL REFERENCES research_jobs(id) ON DELETE CASCADE,\n    version INTEGER NOT NULL,\n    payload JSONB NOT NULL,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "a07464d02e65e4eb040124d6d08c2971e97ca385474125174bbcd5f1be24cd3f"
+    },
+    {
+      "name": "research_outbox",
+      "source": "deploy/postgres/001_research.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    research_id TEXT NOT NULL,\n    tenant_id TEXT NOT NULL DEFAULT 'default',\n    priority INTEGER NOT NULL DEFAULT 5,\n    event_type TEXT NOT NULL,\n    payload JSONB NOT NULL,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    claimed_by TEXT,\n    claimed_at TIMESTAMPTZ,\n    published_at TIMESTAMPTZ,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "086321bb51a35d16df30d164b81abde944786660b4e5d72e632dfc09c55bb5cd"
+    },
+    {
+      "name": "departments",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    department_id TEXT NOT NULL,\n    name TEXT NOT NULL,\n    parent_id TEXT,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    PRIMARY KEY (tenant_id, department_id)",
+      "sha256": "548dc85e32a643816c6d26a1b1875675ec936831dc731124d9a1ef188e37cd6f"
+    },
+    {
+      "name": "users",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    user_id TEXT NOT NULL,\n    name TEXT NOT NULL,\n    department_id TEXT,\n    active BOOLEAN NOT NULL DEFAULT TRUE,\n    version INTEGER NOT NULL DEFAULT 1,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    PRIMARY KEY (tenant_id, user_id)",
+      "sha256": "e12feea2517e8e66934e7f7de3321df1bed7a405444676d09bf10faefc02fefb"
+    },
+    {
+      "name": "documents",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    doc_id TEXT NOT NULL,\n    title TEXT NOT NULL DEFAULT '',\n    source_type TEXT NOT NULL DEFAULT 'local',\n    source_url TEXT NOT NULL DEFAULT '',\n    owner_user_id TEXT NOT NULL DEFAULT '',\n    active_version INTEGER NOT NULL DEFAULT 0,\n    permission_version INTEGER NOT NULL DEFAULT 1,\n    status TEXT NOT NULL DEFAULT 'uploaded',\n    deleted_at TIMESTAMPTZ,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    PRIMARY KEY (tenant_id, doc_id)",
+      "sha256": "876f09b6d4209c67b43c99bfcd00793a152a664f4bf5f3b30f3fb070cf870942"
+    },
+    {
+      "name": "document_acl",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    doc_id TEXT NOT NULL,\n    subject_type TEXT NOT NULL CHECK (subject_type IN ('all','user','department')),\n    subject_id TEXT NOT NULL,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    PRIMARY KEY (tenant_id, doc_id, subject_type, subject_id),\n    FOREIGN KEY (tenant_id, doc_id) REFERENCES documents(tenant_id, doc_id) ON DELETE CASCADE",
+      "sha256": "991d36fa08869edeabd82578e7b732d8cec0abc3f1947ece427ba9f99fdbf01a"
+    },
+    {
+      "name": "document_versions",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    tenant_id TEXT NOT NULL,\n    doc_id TEXT NOT NULL,\n    version INTEGER NOT NULL,\n    status TEXT NOT NULL DEFAULT 'uploaded',\n    content_hash TEXT NOT NULL,\n    filename TEXT NOT NULL,\n    mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',\n    size_bytes BIGINT NOT NULL DEFAULT 0,\n    object_key TEXT NOT NULL,\n    parsed_object_key TEXT,\n    chunk_count INTEGER NOT NULL DEFAULT 0,\n    block_count INTEGER NOT NULL DEFAULT 0,\n    index_version TEXT,\n    error_code TEXT,\n    error_message TEXT,\n    created_by TEXT NOT NULL,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    UNIQUE (tenant_id, doc_id, version),\n    FOREIGN KEY (tenant_id, doc_id) REFERENCES documents(tenant_id, doc_id) ON DELETE CASCADE",
+      "sha256": "f058a8e24338aaf8ac5a30435fd2e629358fcf0dd65c31fd9b278a87e6c8c60b"
+    },
+    {
+      "name": "sync_cursors",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    connector_type TEXT NOT NULL,\n    connector_id TEXT NOT NULL,\n    cursor_value TEXT NOT NULL DEFAULT '',\n    status TEXT NOT NULL DEFAULT 'idle',\n    last_success_at TIMESTAMPTZ,\n    last_error TEXT,\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    PRIMARY KEY (tenant_id, connector_type, connector_id)",
+      "sha256": "fa01624c232904b49dc791177215d3679feab6792dcc919c974e1ad8af8fc5eb"
+    },
+    {
+      "name": "deletion_tombstones",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    tenant_id TEXT NOT NULL,\n    resource_type TEXT NOT NULL,\n    resource_id TEXT NOT NULL,\n    reason TEXT NOT NULL DEFAULT '',\n    status TEXT NOT NULL DEFAULT 'pending',\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    completed_at TIMESTAMPTZ,\n    UNIQUE (tenant_id, resource_type, resource_id)",
+      "sha256": "c8ca8eabd81e5f6c1d5fe6f720ab8028730a0842921ee008dee2abf09f56061c"
+    },
+    {
+      "name": "chat_history",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    trace_id TEXT NOT NULL UNIQUE,\n    tenant_id TEXT NOT NULL,\n    user_id TEXT NOT NULL,\n    session_id TEXT,\n    user_query TEXT NOT NULL,\n    assistant_answer TEXT,\n    status TEXT NOT NULL,\n    latency_ms INTEGER,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "a10f514346d6d8db49ec91dcdc9e01d96c711fc99d08f3a7348a53dee0d0abab"
+    },
+    {
+      "name": "memory_facts",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    tenant_id TEXT NOT NULL,\n    user_id TEXT NOT NULL,\n    session_id TEXT NOT NULL DEFAULT '',\n    fact_key TEXT NOT NULL,\n    content TEXT NOT NULL,\n    category TEXT NOT NULL DEFAULT 'general',\n    tier TEXT NOT NULL DEFAULT 'fact',\n    importance DOUBLE PRECISION NOT NULL DEFAULT .5,\n    confidence DOUBLE PRECISION NOT NULL DEFAULT .8,\n    embedding_json JSONB NOT NULL DEFAULT '[]'::jsonb,\n    status TEXT NOT NULL DEFAULT 'active',\n    version INTEGER NOT NULL DEFAULT 1,\n    access_count INTEGER NOT NULL DEFAULT 0,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    last_accessed_at TIMESTAMPTZ,\n    expires_at TIMESTAMPTZ,\n    UNIQUE (tenant_id, user_id, fact_key)",
+      "sha256": "b44ad9c62d96855de72a9a5eead975f94894e7f9cacbf224307d66dc151940ec"
+    },
+    {
+      "name": "session_summaries",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    user_id TEXT NOT NULL,\n    session_id TEXT NOT NULL,\n    summary TEXT NOT NULL,\n    message_count INTEGER NOT NULL DEFAULT 0,\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    PRIMARY KEY (tenant_id, user_id, session_id)",
+      "sha256": "7ef34044b2fc7ed0790ce20f4538dfdea20f4b88a97119c88b2a300ad4af60f1"
+    },
+    {
+      "name": "platform_jobs",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id TEXT PRIMARY KEY,\n    tenant_id TEXT NOT NULL,\n    job_type TEXT NOT NULL,\n    resource_id TEXT NOT NULL DEFAULT '',\n    status TEXT NOT NULL DEFAULT 'queued',\n    priority INTEGER NOT NULL DEFAULT 5,\n    progress INTEGER NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 100),\n    payload JSONB NOT NULL DEFAULT '{}'::jsonb,\n    checkpoint JSONB NOT NULL DEFAULT '{}'::jsonb,\n    result JSONB NOT NULL DEFAULT '{}'::jsonb,\n    attempt INTEGER NOT NULL DEFAULT 0,\n    max_attempts INTEGER NOT NULL DEFAULT 3,\n    idempotency_key TEXT NOT NULL,\n    worker_id TEXT,\n    trace_id TEXT NOT NULL DEFAULT '',\n    error_category TEXT,\n    error_message TEXT,\n    cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,\n    version INTEGER NOT NULL DEFAULT 1,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),\n    started_at TIMESTAMPTZ,\n    completed_at TIMESTAMPTZ,\n    UNIQUE (tenant_id, job_type, idempotency_key)",
+      "sha256": "77588f1d6ae458ebc20d22a2dec809ad73ec0875f0d3b50c803a0dfc69e02517"
+    },
+    {
+      "name": "platform_outbox",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    job_id TEXT NOT NULL REFERENCES platform_jobs(id) ON DELETE CASCADE,\n    tenant_id TEXT NOT NULL,\n    priority INTEGER NOT NULL DEFAULT 5,\n    event_type TEXT NOT NULL DEFAULT 'platform_job_ready',\n    payload JSONB NOT NULL DEFAULT '{}'::jsonb,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    claimed_by TEXT,\n    claimed_at TIMESTAMPTZ,\n    published_at TIMESTAMPTZ,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "85d984dc8642928e4f82de4af83f6dd2f9028a12ee7a387ae61c74b316adb888"
+    },
+    {
+      "name": "platform_job_events",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "id BIGSERIAL PRIMARY KEY,\n    job_id TEXT NOT NULL REFERENCES platform_jobs(id) ON DELETE CASCADE,\n    event_type TEXT NOT NULL,\n    payload JSONB NOT NULL DEFAULT '{}'::jsonb,\n    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
+      "sha256": "690445c2e2050f029e5e018c45c88fc3fb563f74304ea0afd66ee1ddc91a5de1"
+    },
+    {
+      "name": "research_approval_policies",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT PRIMARY KEY,\n    allow_creator_plan BOOLEAN NOT NULL DEFAULT TRUE,\n    allow_creator_evidence BOOLEAN NOT NULL DEFAULT TRUE,\n    allow_creator_final BOOLEAN NOT NULL DEFAULT TRUE,\n    require_distinct_final_approver BOOLEAN NOT NULL DEFAULT FALSE,\n    timeout_seconds INTEGER NOT NULL DEFAULT 604800,\n    timeout_action TEXT NOT NULL DEFAULT 'wait'",
+      "sha256": "be555f45fd158961939a6538a3c4387b56b33c4dfbbd5c342b9c343f431e815e"
+    },
+    {
+      "name": "research_approvers",
+      "source": "deploy/postgres/002_platform.sql",
+      "definition": "tenant_id TEXT NOT NULL,\n    department_id TEXT NOT NULL DEFAULT '*',\n    user_id TEXT NOT NULL,\n    stage TEXT NOT NULL,\n    PRIMARY KEY (tenant_id, department_id, user_id, stage)",
+      "sha256": "a8d20c8a0cdc766c41e3610574781729b935fa544c6944e67d0107be1348600f"
+    }
+  ]
+}

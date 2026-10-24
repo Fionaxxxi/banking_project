@@ -1,0 +1,26 @@
+# Offline build/review only. Online Agent navigation remains a separate M5 gate.
+services:
+  agent:
+    environment:
+      KNOWLEDGE_WIKI_BUILD_ENABLED: "true"
+    volumes:
+      - ./postgres/006_wiki.sql:/app/deploy/postgres/006_wiki.sql:ro
+      - ./docker-compose.m4.yml:/app/deploy/docker-compose.m4.yml:ro
+      - ./start-bank-agent.ps1:/app/deploy/start-bank-agent.ps1:ro
+  platform-worker:
+    environment:
+      KNOWLEDGE_WIKI_BUILD_ENABLED: "true"
+    volumes:
+      - ./postgres/006_wiki.sql:/app/deploy/postgres/006_wiki.sql:ro
+  platform-dispatcher:
+    environment:
+      KNOWLEDGE_WIKI_BUILD_ENABLED: "true"
+    volumes:
+      - ./postgres/006_wiki.sql:/app/deploy/postgres/006_wiki.sql:ro
+      - ../data-pipeline:/app/data-pipeline:ro
+  research-worker:
+    volumes:
+      - ./postgres/006_wiki.sql:/app/deploy/postgres/006_wiki.sql:ro
+  research-dispatcher:
+    volumes:
+      - ./postgres/006_wiki.sql:/app/deploy/postgres/006_wiki.sql:ro

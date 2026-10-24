@@ -1,3 +1,4 @@
+from contextvars import copy_context
 import json
 import logging
 import re
@@ -230,6 +231,45 @@ class AgentRunner:
                     content = response.get("content")
                     tool_calls = []
 
+            if (
+                not tool_calls
+                and isinstance(content, str)
+                and content.strip()
+                and policy is not None
+                and policy.requires_citations
+                and not state.evidence
+            ):
+                # A provider may answer instead of choosing a supplied tool.
+                # Discard that ungrounded answer and route a single search through
+                # the normal constraints, executor, budgets and evidence gate.
+                search_available = any(
+                    schema.get("function", {}).get("name") == "search_documents"
+                    for schema in schemas
+                )
+                if (
+                    not search_available
+                    or state.retrieval_attempts != 0
+                    or policy.max_retrieval_attempts < 1
+                    or len(state.tool_calls) >= policy.max_tool_calls
+                    or iteration >= limit
+                ):
+                    return self._result(
+                        state,
+                        StopReason.NO_RELEVANT_CONTEXT,
+                        message="未检索到具体匹配的文档库片段，请尝试调整搜索关键词。",
+                        error_code="evidence_required",
+                    )
+                logger.info(
+                    "[REQUIRED_EVIDENCE_SEARCH] trace_id=%s iteration=%s",
+                    trace_id, iteration,
+                )
+                tool_calls = [{
+                    "id": f"required-evidence-{iteration}",
+                    "type": "function",
+                    "function": {"name": "search_documents", "arguments": "{}"},
+                }]
+                response = {"role": "assistant", "content": None, "tool_calls": tool_calls}
+
             if not tool_calls:
                 answer = content.strip() if isinstance(content, str) else ""
                 if not answer:
@@ -238,19 +278,6 @@ class AgentRunner:
                         StopReason.LLM_ERROR,
                         message="模型服务暂时不可用，请稍后重试。",
                         error_code="empty_llm_response",
-                    )
-                if (
-                    policy is not None
-                    and policy.requires_citations
-                    and not state.evidence
-                    and schemas
-                    and not answer
-                ):
-                    return self._result(
-                        state,
-                        StopReason.NO_RELEVANT_CONTEXT,
-                        message="未检索到具体匹配的文档库片段，请尝试调整搜索关键词。",
-                        error_code="evidence_required",
                     )
                 answer = self._check_and_repair_answer(
                     state=state,
@@ -324,7 +351,7 @@ class AgentRunner:
                             error_code="repeated_tool_call",
                         )
                     )
-                    return self._fallback_final_answer(state, "检测到重复工具调用，Agent 已安全停止。")
+                    return self._fallback_final_answer(state, "检测到重复工具调用，Agent 已安全停止。", policy=policy)
 
                 if policy is not None and tool_name not in policy.candidate_tools:
                     state.tool_calls.append(
@@ -616,17 +643,28 @@ class AgentRunner:
             raise ValueError("tool arguments must decode to an object")
         return call_id, tool_name, arguments
 
-    def _fallback_final_answer(self, state: AgentState, default_message: str) -> AgentRunResult:
+    def _fallback_final_answer(self, state: AgentState, default_message: str, *, policy: IntentPolicy | None = None) -> AgentRunResult:
         """Fallback helper to attempt a tool-less final LLM answer generation when tool limits or repetitions occur."""
+        if policy is not None and policy.requires_citations and not state.evidence:
+            return self._result(
+                state,
+                StopReason.NO_RELEVANT_CONTEXT,
+                message="未检索到具体匹配的文档库片段，请尝试调整搜索关键词。",
+                error_code="evidence_required",
+            )
         try:
-            fallback_messages = list(state.messages)
-            fallback_messages.append({
-                "role": "user",
-                "content": "请结合已掌握的核心专业知识与背景信息，对用户提出的问题直接给出清晰、全面、有条理的回答，不要再调用任何工具。"
-            })
-            fallback_resp = self.llm.chat(fallback_messages, temperature=0.3)
+            if policy is not None and policy.requires_citations:
+                fallback_resp = self._generate_from_clean_evidence_context(state)
+            else:
+                fallback_messages = list(state.messages)
+                fallback_messages.append({
+                    "role": "user",
+                    "content": "请结合已掌握的核心专业知识与背景信息，对用户提出的问题直接给出清晰、全面、有条理的回答，不要再调用任何工具。"
+                })
+                fallback_resp = self.llm.chat(fallback_messages, temperature=0.3)
             answer = fallback_resp.get("content", "").strip() if isinstance(fallback_resp, dict) else str(fallback_resp).strip()
             if answer:
+                answer = self._check_and_repair_answer(state=state, policy=policy, answer=answer)
                 state.messages.append({"role": "assistant", "content": answer})
                 return self._result(
                     state,
@@ -653,11 +691,13 @@ class AgentRunner:
         top_k: int,
     ) -> dict[str, Any]:
         constrained = dict(arguments)
-        if tool_name == "search_documents":
+        if tool_name in {"search_documents", "search_tables"}:
+            from agent.query.financial_constraints import preserve_reporting_basis
             constrained["query"] = AgentRunner._expand_comparison_retrieval_query(
-                query_plan.standalone_query
+                preserve_reporting_basis(query_plan.original_query, query_plan.standalone_query)
             )
             constrained["top_k"] = top_k
+        if tool_name == "search_documents":
             constrained["mode"] = mode
             constrained["filters"] = dict(query_plan.filters)
         return constrained
@@ -794,7 +834,7 @@ class AgentRunner:
             thread_name_prefix="comparison-retrieval",
         ) as pool:
             futures = {
-                pool.submit(execute, index, query): (index, query)
+                pool.submit(copy_context().run, execute, index, query): (index, query)
                 for index, query in enumerate(queries, start=1)
             }
             for future in as_completed(futures):
@@ -954,10 +994,10 @@ class AgentRunner:
                 normalized_content,
             )))
             directness = (
-                metric_hits * 100
+                (metric_hits * 100
                 + percentage_count * 10
                 + aggregation_hit * 25
-                + population_hit * 5
+                + population_hit * 5 if requested_metrics else 0)
                 + overlap
             )
             ranked.append((-directness, index, item))
@@ -1066,8 +1106,9 @@ class AgentRunner:
         corrected = list(current)
         for index, request in enumerate(requests, start=1):
             call_id = f"corrective-{state.tool_calls[-1].tool_call_id}-{index}"
+            from agent.query.financial_constraints import preserve_reporting_basis
             arguments = {
-                "query": self._expand_comparison_retrieval_query(request.query),
+                "query": self._expand_comparison_retrieval_query(preserve_reporting_basis(query_plan.original_query, request.query)),
                 "top_k": request.top_k,
                 "mode": request.mode,
                 "filters": request.filters,
@@ -1254,6 +1295,9 @@ class AgentRunner:
         message: str = "",
         error_code: str = "",
     ) -> AgentRunResult:
+        if stop_reason == StopReason.FINAL_ANSWER and answer:
+            from agent.query.financial_constraints import refuse_substituted_date
+            answer = refuse_substituted_date(state.query_plan.original_query, answer)
         state.stop_reason = stop_reason
         logger.info(
             "[AGENT_STOP] trace_id=%s stop_reason=%s iterations=%s "

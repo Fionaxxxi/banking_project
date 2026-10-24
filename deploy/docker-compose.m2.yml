@@ -1,0 +1,16 @@
+# M2 parsing uses the same authorized catalog and version-local index publication.
+services:
+  web:
+    image: bank-agent-m2-web:current
+  agent:
+    environment:
+      KNOWLEDGE_PARSE_V2_ENABLED: "true"
+      KNOWLEDGE_OCR_TESSDATA: /models/tessdata
+    volumes:
+      - ../models/tessdata:/models/tessdata:ro
+  platform-worker:
+    environment:
+      KNOWLEDGE_PARSE_V2_ENABLED: "true"
+      KNOWLEDGE_OCR_TESSDATA: /models/tessdata
+    volumes:
+      - ../models/tessdata:/models/tessdata:ro

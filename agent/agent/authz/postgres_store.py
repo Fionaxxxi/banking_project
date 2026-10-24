@@ -84,7 +84,8 @@ class PostgresPermissionStore:
 
     def allowed_doc_ids(self, user_id, tenant_id):
         docs=self._all("SELECT doc_id FROM documents WHERE tenant_id=%s AND deleted_at IS NULL",(tenant_id,))
-        if not docs: return None
+        if not docs:return set()
+        if not self._all('SELECT 1 FROM users WHERE tenant_id=%s AND user_id=%s AND active',(tenant_id,user_id)):return set()
         dept=self.user_department(user_id,tenant_id)
         rows=self._all("""SELECT DISTINCT d.doc_id FROM documents d JOIN document_acl a
           ON a.tenant_id=d.tenant_id AND a.doc_id=d.doc_id WHERE d.tenant_id=%s AND d.deleted_at IS NULL
@@ -94,6 +95,7 @@ class PostgresPermissionStore:
 
     def allowed_doc_ids_fail_closed(self,user_id,tenant_id,*,tenant_admin=False):
         try:
+            if not self._all('SELECT 1 FROM users WHERE tenant_id=%s AND user_id=%s AND active',(tenant_id,user_id)):return set()
             if tenant_admin:
                 return {row["doc_id"] for row in self.tenant_documents(tenant_id)}
             return self.allowed_doc_ids(user_id,tenant_id)
@@ -102,7 +104,7 @@ class PostgresPermissionStore:
     def can_access_document(self,user_id,tenant_id,doc_id,*,tenant_admin=False):
         rows=self._all("SELECT 1 FROM documents WHERE tenant_id=%s AND doc_id=%s AND deleted_at IS NULL",(tenant_id,doc_id))
         if not rows:return False
-        return tenant_admin or doc_id in (self.allowed_doc_ids_fail_closed(user_id,tenant_id) or set())
+        return doc_id in self.allowed_doc_ids_fail_closed(user_id,tenant_id,tenant_admin=tenant_admin)
 
     def research_approval_policy(self,tenant_id):
         rows=self._all("SELECT * FROM research_approval_policies WHERE tenant_id=%s",(tenant_id,))

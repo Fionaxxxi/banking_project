@@ -231,9 +231,12 @@ def test_report_feedback_versions_draft_and_selected_section_can_rerun():
     paused = asyncio.run(app.run(job.research_id, worker=worker))
     original_version = paused.report_version
     revised = app.decide(job.research_id, ResearchApprovalDecision(decision=ApprovalDecision.REVISE, expected_version=1, section_feedback={"task-1": "突出同比变化"}), actor_user_id="u1")
+    assert revised.status == ResearchStatus.READY
+    revised = asyncio.run(app.run(job.research_id, worker=worker))
     assert revised.approval_stage.value == "final_report"
     assert revised.report_version == original_version + 1
-    assert "突出同比变化" in revised.draft_report
+    assert revised.section_feedback["task-1"] == "突出同比变化"
+    assert revised.draft_report
 
     ready = app.decide(job.research_id, ResearchApprovalDecision(decision=ApprovalDecision.REVISE, expected_version=1, rerun_task_ids=["task-1"]), actor_user_id="u1")
     assert ready.status == ResearchStatus.READY

@@ -1,0 +1,70 @@
+{
+  "version": "finance_en_baseline_v1",
+  "language": "en",
+  "state": "installed",
+  "manifest_sha256": "6949f7f4c19a19bfea101fa31368afc510ce846b42236114a740dbd51205cf6f",
+  "documents": 29,
+  "formats": {
+    "pdf": 20,
+    "docx": 3,
+    "xlsx": 4,
+    "md": 2
+  },
+  "code_config_and_questions_sha256": {
+    "eval/upgrade/install_finance_en.py": "6de8bf69347b571875b42c6f2ebf025bbe187da2bb197fb74577f38ad77a1ffa",
+    "eval/upgrade/append_financebench.py": "a376abe110128a9319dc457aa0a6e883303bf138d819fcca8f961f3fb2e82d94",
+    "data-pipeline/parsers/pdf_parser.py": "d1ce2f598aabcc51f50c2cb0d4deeac18f5f9c24687d76e09742546e8f752488",
+    "data-pipeline/parsers/docx_parser.py": "fd3f2b88db82bb99b72b2866237be7b3aefb1833f79255ce42d4f537600c8bb7",
+    "data-pipeline/parsers/xlsx_parser.py": "3add0a1446e707f2c405dec9b5e09defd404b690ffd86b6a61994c6ae992b58d",
+    "data-pipeline/parsers/text_parser.py": "61e1c388198fb747feef292b3f6973860f2ed782eba9ece018cf57a501a85f1e",
+    "data-pipeline/pipeline/chunker.py": "00beb5751c2508c22926f400c61f0a468c10a1278739c38fbd521bf046a58016",
+    "data-pipeline/pipeline/embedder.py": "8c9c3acde80a8b8f356b0aae3c687c032630641dd67847840379c68592dc6fea",
+    "toolset/retrieval/english_analyzer.py": "f7356ef73afd5c77dd570931944f4cf1d9efc4bb05dea6a9e07c972a6e5f9932",
+    "toolset/retrieval/bm25_index.py": "42de19ef9579d408a9f15331015a9b24a1be398219c26b64249323fd6ed6dc21",
+    "deploy/docker-compose.finance-en.yml": "0e040ba96a4369cc9dbe2f947e733700930631f8589c0e82cfbce8c608add178",
+    "deploy/start-bank-agent.ps1": "0aed9a2b9aedf7626b60da1945b2cb6c564eda5441cb67b162595449f5cc3939",
+    "eval/datasets/financebench_agent_cases.json": "103250800c15013c2fc4a9c461415e08ad2fe15cdfa54e4a67c5cb64dd33d63d"
+  },
+  "model_assets_sha256": "511df5554b44902003c90f475d92fe7c1e4a6d6d334454279bbf150ec97f01c0",
+  "generator": {
+    "model": "qwen-plus",
+    "immutable_provider_version": false
+  },
+  "quality_baseline": "completed_agent_reviewed",
+  "performance_baseline": "completed_warm_serial_24_requests",
+  "m0_acceptance": "incomplete_other_checks_required",
+  "notes": [
+    "Historical mixed-language manifests remain unchanged",
+    "Sources/queries/answers use English for this profile",
+    "Four-format setup checks are not a formal financial QA accuracy score"
+  ],
+  "chunks": 28771,
+  "embedding_model": "bge-small-en-v1.5",
+  "embedding_dimension": 384,
+  "original_source_hashes_verified": 29,
+  "parser_regression_tests_passed": 7,
+  "setup_check": "completed_with_xlsx_failure",
+  "source_access_checks_passed": 4,
+  "english_question_cases_with_expected_citation": [
+    "pdf",
+    "docx",
+    "md"
+  ],
+  "failed_setup_formats": [
+    "xlsx"
+  ],
+  "runtime_embedding_path": "/models/bge-small-en-v1.5",
+  "formal_evaluation": {
+    "report": "evaluation/BASELINE_REPORT_ZH.md",
+    "benchmark": "evaluation/benchmark_v1.json",
+    "benchmark_sha256": "7332b9ef975a70508914aef5d0e2b41a1e00d01c7be1d384f0555aa5e6dd6f46",
+    "executed_quality_cases": 60,
+    "primary_scored_cases": 59,
+    "quarantined_cases": [
+      "EN-066"
+    ],
+    "holdout_unexecuted": 20,
+    "performance_requests": 24,
+    "summary": "evaluation/runs/en_baseline_v1/summary.json"
+  }
+}

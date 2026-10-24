@@ -1,0 +1,13 @@
+{
+  "schema_version": "m3.acceptance.protocol.v1",
+  "frozen_before_measurement": true,
+  "text_model": "qwen-max",
+  "vision_model": "qwen3-vl-plus",
+  "baseline": "outputs/upgrade/m2-final-20261023-qwenmax/report.json",
+  "text_quality": {"answer_accuracy_delta_min": 0, "citation_precision_delta_min": 0},
+  "text_performance": {"effective_samples": 24, "baseline_p95_ms": 35189.99, "relative_limit": 1.15, "p95_limit_ms": 40468.4885},
+  "vision": {"max_pixels": 4000000, "max_output_tokens": 700, "timeout_seconds": 90, "daily_user_calls": 20, "daily_user_output_reservation": 14000, "user_queue_limit": 4, "tenant_queue_limit": 16},
+  "required": ["source_authorization", "remote_default_deny", "revocation", "expiry", "bounded_crop", "cancellation", "timeout", "oom", "idempotency", "budget", "cache_scope", "cell_ambiguity", "decimal_arithmetic", "units", "derived_not_original", "real_vision_review", "browser", "text_regression", "cleanup"],
+  "reviewer": "Codex acting under user-delegated review; not independent human review",
+  "holdout_policy": "Existing holdout and quarantine remain untouched; preserve all previous runs and attempts."
+}

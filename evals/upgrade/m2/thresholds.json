@@ -1,0 +1,21 @@
+{
+  "frozen_before_measurement": true,
+  "baseline": "M1 final accepted same-model qwen3.7-max-2026-05-20",
+  "quality_cases": 59,
+  "holdout_untouched": 20,
+  "quarantined": [
+    "EN-066"
+  ],
+  "performance_requests": 24,
+  "baseline_p95_ms": 27094.23,
+  "relative_p95_max": 1.15,
+  "p95_ms_max": 31158.3645,
+  "global_p95_ms_max": 51907.03,
+  "answer_correctness_noninferiority_pp": -2,
+  "citation_accuracy_noninferiority_pp": -2,
+  "confidence": 0.95,
+  "bootstrap_repetitions": 10000,
+  "parser_required_pass_rate": 1,
+  "live_required_pass_rate": 1,
+  "browser_required_pass_rate": 1
+}

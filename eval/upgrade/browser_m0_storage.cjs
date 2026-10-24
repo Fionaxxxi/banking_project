@@ -1,0 +1,20 @@
+const fs=require('fs');const {chromium}=require('C:/Users/Fiona/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const OUT='outputs/upgrade/m0-browser-storage-v4';fs.mkdirSync(OUT,{recursive:true});
+let activeBrowser;const results=[];const state={};const record=(id,ok,observed={})=>{results.push({id,status:ok?'pass':'fail',observed});fs.writeFileSync(OUT+'/observations.json',JSON.stringify({created_at:new Date().toISOString(),results,state},null,2));console.log(id,ok?'pass':'fail');};
+const events=text=>text.split('\n').filter(x=>x.startsWith('data: {')).map(x=>{try{return JSON.parse(x.slice(6))}catch{return null}}).filter(Boolean);
+const answer=text=>events(text).filter(x=>x.type==='text-delta').map(x=>x.delta||'').join('');
+(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});activeBrowser=browser;const alice=await browser.newContext();const bob=await browser.newContext();const page=await alice.newPage();const other=await bob.newPage();
+ const csrf=async context=>({'x-csrf-token':(await context.cookies()).find(x=>x.name==='csrf-token').value});
+ await page.goto('http://localhost:3000/');await other.goto('http://localhost:3000/');await page.request.get('http://localhost:3000/api/session');await other.request.get('http://localhost:3000/api/session');
+ const file={name:'m0-browser-finance-20261020.pdf',mimeType:'application/pdf',buffer:fs.readFileSync('evals/upgrade/fixtures/multimodal/native.pdf')};
+ const received=page.waitForResponse(r=>r.url().endsWith('/api/documents/upload')&&r.request().method()==='POST');await page.locator('input[type=file]').setInputFiles(file);const accepted=await (await received).json();state.upload=accepted;record('B0-UPLOAD-accepted',!!accepted.doc_id&&!!accepted.job_id,{status:accepted.status});
+ const initial=await page.request.get('http://localhost:3000/api/jobs/'+accepted.job_id);const job=await initial.json();const input=page.locator('textarea').first();record('B0-UPLOAD-no-premature-success',job.status==='succeeded'||!(await input.inputValue()).includes('[Source:'),{job_status:job.status});
+ await page.waitForFunction(()=>document.querySelector('textarea')?.value.includes('[Source: m0-browser-finance-20261020]'),{},{timeout:320000});
+ const finished=await page.request.get('http://localhost:3000/api/jobs/'+accepted.job_id);const complete=await finished.json();record('B0-UPLOAD-indexed',complete.status==='succeeded'&&complete.result.chunk_count>0,{status:complete.status,chunks:complete.result.chunk_count});
+ const repeat=await page.request.post('http://localhost:3000/api/documents/upload',{headers:await csrf(alice),multipart:{file:{name:file.name,mimeType:file.mimeType,buffer:file.buffer},visibility:'users'}});const repeated=await repeat.json();record('B0-UPLOAD-idempotent',repeated.doc_id===accepted.doc_id&&repeated.job_id===accepted.job_id);
+ const url='http://localhost:3000/api/documents/'+accepted.doc_id;
+ for(const [id,path]of [['document',url],['source',url+'/source'],['job','http://localhost:3000/api/jobs/'+accepted.job_id]]){const r=await other.request.get(path);record('B0-ACL-bob-'+id,r.status()===404,{status:r.status()});}
+ const duplicate=await other.request.post('http://localhost:3000/api/documents/upload',{headers:await csrf(bob),multipart:{file:{name:file.name,mimeType:file.mimeType,buffer:file.buffer},visibility:'users'}});state.bob_upload=await duplicate.json();record('B0-ACL-same-bytes-separate-owner',duplicate.ok()&&state.bob_upload.doc_id!==accepted.doc_id&&state.bob_upload.job_id!==accepted.job_id);
+ let original=await page.request.get(url+'/source');record('B0-CITATION-original',original.ok()&&(await original.body()).subarray(0,5).toString()==='%PDF-',{status:original.status()});
+ fs.writeFileSync(OUT+'/state.json',JSON.stringify(state,null,2));await browser.close();if(results.some(x=>x.status!=='pass'))process.exitCode=1;
+})().catch(async e=>{record('runner-error',false,{error:e.message});console.error(e.message);if(activeBrowser)await activeBrowser.close();process.exitCode=1});

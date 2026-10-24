@@ -33,6 +33,10 @@ def _get_topics_base_dir() -> Path:
 
 def _call_llm(messages: List[Dict[str, str]], max_tokens: int = 2500, temperature: float = 0.2) -> str:
     """Call LLM API for topic summarization and cognition generation."""
+    if os.getenv('KNOWLEDGE_V2_ENABLED','false').lower()=='true':
+        from agent.knowledge.runtime import check,current_manifest
+        if current_manifest.get() is None:raise ValueError('source_unverified')
+        check()
     env_file = Path(__file__).resolve().parent.parent.parent.parent / "agent" / ".env"
     if env_file.exists():
         load_dotenv(env_file, override=True)
@@ -174,6 +178,12 @@ class TopicSummarizer:
 }}
 ```"""
 
+        # Speaker labels are supplied by the BFF and do not determine content language.
+        import re
+        language_text = re.sub(r'(^|\n)[问答]:\s*', r'\1', discussion_text)
+        if not re.search(r'[\u4e00-\u9fff]', language_text):
+            system_prompt += '\nFor this English discussion, write every JSON value in English, including the title, description, Markdown headings and tags. Use a concise English title of 3-10 words. Preserve the supplied facts and do not add unsupported claims.'
+            user_prompt += '\nThe schema above illustrates structure only. All generated content must be in English.'
         messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
 
         # Retry up to 2 times on empty response

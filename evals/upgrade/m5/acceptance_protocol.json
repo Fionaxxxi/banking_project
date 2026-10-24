@@ -1,0 +1,20 @@
+{
+  "stage": "M5",
+  "frozen_before_measurement": "2026-10-23",
+  "corpus": "Preserve 29 English originals; isolate and delete M5 fixtures only",
+  "model": "qwen3.7-max",
+  "vision_model": "qwen3-vl-plus",
+  "baseline": "outputs/upgrade/m4-final-20261023-qwen37/report.json",
+  "gates": [
+    "Enterprise/personal Wiki flags independent; navigation never citation authority; original fallback",
+    "Private and mixed frozen manifests; owner-only approvals; source/resource expansion requires approval",
+    "Atomic pre-call resource reservations include failures; simultaneous workers cannot overspend",
+    "Claims expose citation, number/unit and semantic review separately; failed structural claims block release",
+    "Only persisted successful turns enter versioned Snapshot/Fact/Tail; proposals require confirmation",
+    "Source deletion/revocation/replacement, expiry and message edit/clear invalidate affected contexts",
+    "Private branch remains private without Topic; shared/public/favorite/history reads reauthorize",
+    "Browser desktop/mobile workflow and backend live negative cases",
+    "Real-model quality and latency recorded separately; no unverifiable improvement claims"
+  ],
+  "release_rule": "All required gates pass with immutable source and evidence hashes; incomplete or blocked work never counts as accepted"
+}

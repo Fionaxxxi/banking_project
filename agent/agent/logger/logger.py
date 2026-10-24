@@ -12,6 +12,14 @@ class TraceIdFilter(logging.Filter):
     
     def filter(self, record):
         record.trace_id = get_trace_id() or "-"
+        runtime = sys.modules.get('agent.knowledge.runtime')
+        manifest = runtime.current_manifest.get() if runtime else None
+        if manifest and any(source['source_scope'] != 'enterprise' for source in manifest['sources']):
+            record.msg = 'Private knowledge operation (content omitted)'
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
         return True
 
 

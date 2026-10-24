@@ -1,0 +1,6 @@
+# Explicit temporary M0 control only. Never include in normal business startup.
+services:
+  agent:
+    environment:
+      KNOWLEDGE_V2_ENABLED: "false"
+      KNOWLEDGE_CATALOG_REQUIRED: "false"

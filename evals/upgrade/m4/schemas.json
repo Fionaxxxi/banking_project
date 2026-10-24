@@ -1,0 +1,160 @@
+{
+  "WikiBuildRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "knowledge_base_id": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Knowledge Base Id",
+        "type": "string"
+      },
+      "idempotency_key": {
+        "maxLength": 150,
+        "minLength": 1,
+        "title": "Idempotency Key",
+        "type": "string"
+      },
+      "trigger": {
+        "default": "manual",
+        "enum": [
+          "manual",
+          "document_event",
+          "configuration_event"
+        ],
+        "title": "Trigger",
+        "type": "string"
+      },
+      "complete_source_list": {
+        "const": true,
+        "default": true,
+        "title": "Complete Source List",
+        "type": "boolean"
+      },
+      "max_pages": {
+        "default": 12,
+        "maximum": 21,
+        "minimum": 3,
+        "title": "Max Pages",
+        "type": "integer"
+      },
+      "max_output_tokens": {
+        "default": 3500,
+        "maximum": 4000,
+        "minimum": 500,
+        "title": "Max Output Tokens",
+        "type": "integer"
+      },
+      "remote_processing_allowed": {
+        "const": true,
+        "title": "Remote Processing Allowed",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "knowledge_base_id",
+      "idempotency_key",
+      "remote_processing_allowed"
+    ],
+    "title": "WikiBuildRequest",
+    "type": "object"
+  },
+  "WikiReviewRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "expected_input_hash": {
+        "pattern": "^[0-9a-f]{64}$",
+        "title": "Expected Input Hash",
+        "type": "string"
+      },
+      "decision": {
+        "enum": [
+          "approve",
+          "reject"
+        ],
+        "title": "Decision",
+        "type": "string"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 12,
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "required": [
+      "expected_input_hash",
+      "decision",
+      "reason"
+    ],
+    "title": "WikiReviewRequest",
+    "type": "object"
+  },
+  "WikiPublishRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "expected_generation": {
+        "minimum": 0,
+        "title": "Expected Generation",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "expected_generation"
+    ],
+    "title": "WikiPublishRequest",
+    "type": "object"
+  },
+  "Candidate": {
+    "additionalProperties": false,
+    "properties": {
+      "page_type": {
+        "enum": [
+          "concept",
+          "entity"
+        ],
+        "title": "Page Type",
+        "type": "string"
+      },
+      "name": {
+        "maxLength": 120,
+        "minLength": 2,
+        "title": "Name",
+        "type": "string"
+      },
+      "qualifier": {
+        "default": "",
+        "maxLength": 120,
+        "title": "Qualifier",
+        "type": "string"
+      },
+      "aliases": {
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 5,
+        "title": "Aliases",
+        "type": "array"
+      },
+      "evidence_id": {
+        "maxLength": 200,
+        "minLength": 1,
+        "title": "Evidence Id",
+        "type": "string"
+      },
+      "support_quote": {
+        "maxLength": 1500,
+        "minLength": 20,
+        "title": "Support Quote",
+        "type": "string"
+      }
+    },
+    "required": [
+      "page_type",
+      "name",
+      "evidence_id",
+      "support_quote"
+    ],
+    "title": "Candidate",
+    "type": "object"
+  }
+}

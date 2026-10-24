@@ -1,0 +1,286 @@
+{
+  "$defs": {
+    "DependencyV1": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "knowledge.dependency.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "artifact_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "artifact_id",
+        "sources"
+      ],
+      "title": "DependencyV1",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "properties": {
+        "page_number": {
+          "minimum": 1,
+          "title": "Page Number",
+          "type": "integer"
+        },
+        "bbox": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        }
+      },
+      "required": [
+        "page_number",
+        "bbox"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "tenant_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "knowledge_base_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Knowledge Base Id",
+          "type": "string"
+        },
+        "source_scope": {
+          "enum": [
+            "enterprise",
+            "personal",
+            "attachment"
+          ],
+          "title": "Source Scope",
+          "type": "string"
+        },
+        "owner_user_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner User Id"
+        },
+        "document_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "document_version_id": {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Document Version Id",
+          "type": "string"
+        },
+        "content_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At Ms"
+        },
+        "attachment_context_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attachment Context Id"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "knowledge_base_id",
+        "source_scope",
+        "document_id",
+        "document_version_id",
+        "content_hash"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "knowledge.evidence.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "evidence_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "chunk_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Chunk Id",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceRef"
+    },
+    "parse_run_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Parse Run Id",
+      "type": "string"
+    },
+    "projection_hash": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Projection Hash",
+      "type": "string"
+    },
+    "evidence_type": {
+      "enum": [
+        "original",
+        "visual_analysis",
+        "calculation",
+        "summary",
+        "wiki_navigation"
+      ],
+      "title": "Evidence Type",
+      "type": "string"
+    },
+    "content": {
+      "minLength": 1,
+      "title": "Content",
+      "type": "string"
+    },
+    "retrieval_score": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retrieval Score"
+    },
+    "parse_quality_score": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parse Quality Score"
+    },
+    "model_confidence": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Confidence"
+    },
+    "location_status": {
+      "enum": [
+        "available",
+        "unavailable"
+      ],
+      "title": "Location Status",
+      "type": "string"
+    },
+    "source_regions": {
+      "items": {
+        "$ref": "#/$defs/Region"
+      },
+      "title": "Source Regions",
+      "type": "array"
+    },
+    "dependency": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DependencyV1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "schema_version",
+    "evidence_id",
+    "chunk_id",
+    "source",
+    "parse_run_id",
+    "projection_hash",
+    "evidence_type",
+    "content",
+    "location_status",
+    "source_regions"
+  ],
+  "title": "EvidenceV2",
+  "type": "object"
+}

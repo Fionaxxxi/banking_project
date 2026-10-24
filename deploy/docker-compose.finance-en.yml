@@ -1,0 +1,85 @@
+# English-only corpus; combine with docker-compose.production.yml.
+services:
+  agent:
+    environment:
+      KNOWLEDGE_V2_ENABLED: "true"
+      KNOWLEDGE_CATALOG_REQUIRED: "true"
+      KNOWLEDGE_INDEX_DIR: /app/data-persistence/data/knowledge-indexes
+      LOCAL_EMBEDDING_MODEL_PATH: /models/bge-small-en-v1.5
+      INTENT_EMBEDDING_MODEL_PATH: /models/bge-small-en-v1.5
+      RERANK_PROVIDER: cross_encoder
+      RERANK_MODEL_PATH: /app/datasets/finance_en_v1/repairs/native_preservation_v2/reranker_model
+      RERANK_MODEL_MANIFEST: /app/datasets/finance_en_v1/repairs/native_preservation_v2/reranker_assets.json
+      RERANK_TOP_N: "40"
+      RERANK_FAIL_OPEN: "false"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+    volumes:
+      - ../deploy/postgres:/app/deploy/postgres:ro
+      - ../agent:/app/agent:ro
+      - ../toolset:/app/toolset:ro
+      - ../data-pipeline:/app/data-pipeline:ro
+      - ../data-persistence/storage:/app/data-persistence/storage:ro
+      - ../data-persistence/services:/app/data-persistence/services:ro
+      - ../datasets:/app/datasets:rw
+      - ../eval:/app/eval:ro
+      - D:/htc_qa/models/bge-small-en-v1.5:/models/bge-small-en-v1.5:ro
+  web:
+    image: bank-agent-m1-web:current
+  platform-worker:
+    environment:
+      KNOWLEDGE_V2_ENABLED: "true"
+      KNOWLEDGE_INDEX_DIR: /app/data-persistence/data/knowledge-indexes
+      LOCAL_EMBEDDING_MODEL_PATH: /models/bge-small-en-v1.5
+    volumes:
+      - ../datasets:/app/datasets:ro
+      - ../deploy/postgres:/app/deploy/postgres:ro
+      - ../agent:/app/agent:ro
+      - ../toolset:/app/toolset:ro
+      - ../data-pipeline:/app/data-pipeline:ro
+      - ../data-persistence/storage:/app/data-persistence/storage:ro
+      - D:/htc_qa/models/bge-small-en-v1.5:/models/bge-small-en-v1.5:ro
+  research-dispatcher:
+    volumes:
+      - ../agent:/app/agent:ro
+
+  research-worker:
+    environment:
+      KNOWLEDGE_V2_ENABLED: "true"
+      KNOWLEDGE_CATALOG_REQUIRED: "true"
+      KNOWLEDGE_INDEX_DIR: /app/data-persistence/data/knowledge-indexes
+      LOCAL_EMBEDDING_MODEL_PATH: /models/bge-small-en-v1.5
+      INTENT_EMBEDDING_MODEL_PATH: /models/bge-small-en-v1.5
+      RERANK_PROVIDER: cross_encoder
+      RERANK_MODEL_PATH: /app/datasets/finance_en_v1/repairs/native_preservation_v2/reranker_model
+      RERANK_MODEL_MANIFEST: /app/datasets/finance_en_v1/repairs/native_preservation_v2/reranker_assets.json
+      RERANK_TOP_N: "40"
+      RERANK_FAIL_OPEN: "false"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+    volumes:
+      - ../datasets:/app/datasets:ro
+      - ../deploy/postgres:/app/deploy/postgres:ro
+      - ../agent:/app/agent:ro
+      - ../toolset:/app/toolset:ro
+      - ../data-pipeline:/app/data-pipeline:ro
+      - ../data-persistence/storage:/app/data-persistence/storage:ro
+      - D:/htc_qa/models/bge-small-en-v1.5:/models/bge-small-en-v1.5:ro
+
+  platform-dispatcher:
+    environment:
+      KNOWLEDGE_V2_ENABLED: "true"
+      KNOWLEDGE_INDEX_DIR: /app/data-persistence/data/knowledge-indexes
+      MILVUS_HOST: host.docker.internal
+      MILVUS_PORT: "19530"
+      OBJECT_STORAGE_BACKEND: minio
+      OBJECT_STORAGE_ENDPOINT: object-store:9000
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-bankagent}
+      OBJECT_STORAGE_SECRET_KEY: ${REDIS_PASSWORD}
+      OBJECT_STORAGE_BUCKET: bank-agent
+    volumes:
+      - ../agent:/app/agent:ro
+      - ../data-persistence/data:/app/data-persistence/data
+      - ../data-persistence/storage:/app/data-persistence/storage:ro
+      - ../toolset:/app/toolset:ro
+      - ../deploy/postgres:/app/deploy/postgres:ro

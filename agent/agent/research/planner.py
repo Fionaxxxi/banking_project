@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 ALLOWED_RESEARCH_TOOLS = {
     "search_documents", "get_document", "search_tables", "calculate",
     "compare_evidence", "web_research", "generate_report",
+    "wiki_search", "wiki_read_page", "wiki_read_sources", "wiki_search_evidence",
+    "query_table_cells", "calculate_from_evidence", "inspect_document_region",
 }
 
 
@@ -63,7 +65,7 @@ class ResearchPlanner:
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
         ]
         model = os.getenv("RESEARCH_MODEL", "").strip() or None
-        response = LLMClient(model=model, enable_thinking=False).chat(messages, max_tokens=3000, temperature=0.1)
+        response = LLMClient(model=model).chat(messages, max_tokens=3000, temperature=0.1)
         text = str(response.get("content") or "").strip()
         if text.startswith("```"):
             text = "\n".join(text.splitlines()[1:-1]).strip()

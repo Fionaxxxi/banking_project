@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "max_pages": {
+      "maximum": 10000,
+      "minimum": 1,
+      "title": "Max Pages",
+      "type": "integer"
+    },
+    "timeout_seconds": {
+      "maximum": 3600,
+      "minimum": 1,
+      "title": "Timeout Seconds",
+      "type": "integer"
+    },
+    "max_visual_calls": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Max Visual Calls",
+      "type": "integer"
+    },
+    "max_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Max Tokens",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "max_pages",
+    "timeout_seconds"
+  ],
+  "title": "Budget",
+  "type": "object"
+}

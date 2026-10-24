@@ -24,7 +24,14 @@ def test_expired_token_rejected():
         decode_hs256(token, secret="secret")
 
 
-def test_production_adapters_fail_with_actionable_dependency_error():
+def test_production_adapters_fail_with_actionable_dependency_error(monkeypatch):
+    import builtins
+    original_import = builtins.__import__
+    def unavailable(name, *args, **kwargs):
+        if name in {"psycopg", "redis"} or name.startswith("redis."):
+            raise ImportError(name)
+        return original_import(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", unavailable)
     from agent.research.production import PostgresResearchStore, RedisResearchQueue
     with pytest.raises(RuntimeError, match="psycopg"):
         PostgresResearchStore("postgresql://invalid")

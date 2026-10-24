@@ -1,0 +1,105 @@
+{
+  "additionalProperties": false,
+  "description": "Multipart metadata; identity and object path are not client fields.",
+  "properties": {
+    "schema_version": {
+      "const": "knowledge.upload.request.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_scope": {
+      "enum": [
+        "enterprise",
+        "personal",
+        "attachment"
+      ],
+      "title": "Source Scope",
+      "type": "string"
+    },
+    "knowledge_base_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Knowledge Base Id",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "operation": {
+      "enum": [
+        "create_document",
+        "create_version",
+        "save_attachment"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "document_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Document Id"
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Version"
+    },
+    "attachment_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attachment Id"
+    },
+    "copy_permission_ref": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Copy Permission Ref"
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_scope",
+    "knowledge_base_id",
+    "idempotency_key",
+    "operation"
+  ],
+  "title": "UploadIntent",
+  "type": "object"
+}

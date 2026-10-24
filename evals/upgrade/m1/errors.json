@@ -1,0 +1,37 @@
+{
+  "scope": "M1 API detail codes; HTTP transport remains authoritative",
+  "errors": [
+    {
+      "code": "no_authorized_sources",
+      "http_status": 409
+    },
+    {
+      "code": "source_unverified",
+      "http_status": 409
+    },
+    {
+      "code": "private_research_not_enabled",
+      "http_status": 409
+    },
+    {
+      "code": "source_manifest_expired",
+      "http_status": 409
+    },
+    {
+      "code": "legacy_projection_changed",
+      "http_status": 409
+    },
+    {
+      "code": "unverified_evidence",
+      "http_status": 409
+    },
+    {
+      "code": "trusted_topic_service_required",
+      "http_status": 403
+    },
+    {
+      "code": "unversioned_memory_quarantined",
+      "http_status": 409
+    }
+  ]
+}

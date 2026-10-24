@@ -148,6 +148,7 @@ onMounted(() => load())
           <div class="flex shrink-0 gap-2">
             <UButton color="neutral" variant="soft" icon="i-lucide-eye" @click="openDocument(item)">查看内容</UButton>
             <UButton v-if="item.can_open_source" color="neutral" variant="outline" icon="i-lucide-external-link" @click="openSource(item)">源文件</UButton>
+            <UButton color="neutral" variant="ghost" :to="`/parse-review?document=${encodeURIComponent(item.doc_id)}`">版本与解析</UButton>
           </div>
         </div>
       </article>

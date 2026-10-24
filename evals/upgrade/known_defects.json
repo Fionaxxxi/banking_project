@@ -1,0 +1,26 @@
+[
+  {
+    "id": "M0-D01",
+    "severity": "P0",
+    "status": "fixed_verified",
+    "source": "agent/agent/runtime/runner.py",
+    "condition": "citation-required knowledge query; provider returns nonempty content without a tool call",
+    "observed": "success with invented financial amounts; citations empty and accepted_count=0",
+    "expected": "retrieve authorized evidence and cite it, or refuse with evidence_required/no context",
+    "evidence": "outputs/upgrade/m0-live-20261019/live-001/live_agent_baseline.json",
+    "cases": [
+      "HTTP-QA",
+      "HTTP-MULTITURN"
+    ],
+    "next_stage": "closed for reproduced defect; broader production/browser acceptance remains separate",
+    "regression": "preserve both original questions and frozen expected amounts/units; do not make prompts stronger to hide failures",
+    "fix_source": "agent/agent/runtime/runner.py",
+    "verification_profile": "same JWT/SQLite/real BM25/BGE/qwen-plus and original financial questions",
+    "fix_evidence": "outputs/upgrade/m0-live-20261019/live-002-fixed/live_agent_baseline.json",
+    "regression_reports": [
+      "outputs/upgrade/m0-live-20261019/fix-regression-002-junit.xml",
+      "outputs/upgrade/m0-live-20261019/fix-compat-junit.xml"
+    ],
+    "regression_result": "125 passed; original eight HTTP cases all pass"
+  }
+]

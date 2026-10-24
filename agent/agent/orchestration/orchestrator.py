@@ -83,6 +83,10 @@ class AgentOrchestrator:
 
         started = time.perf_counter()
         plan = self._resolve_query_plan(request, query_plan, history)
+        from agent.knowledge.runtime import current_manifest
+        from agent.knowledge.models import AuthorizedManifest
+        manifest=current_manifest.get()
+        plan.authorized_manifest=AuthorizedManifest.model_validate(manifest) if manifest is not None else None
         query_understanding_ms = (time.perf_counter() - started) * 1000
 
         started = time.perf_counter()
@@ -151,8 +155,20 @@ class AgentOrchestrator:
         return self.citation_checker.validate(answer, citations, typed_evidence)
 
     def _read_history(self, session_id: str | None, query: str = "") -> list[dict[str, Any]]:
+        from agent.knowledge import memory_v5
+        if memory_v5.enabled() and session_id:
+            from agent.knowledge.runtime import catalog
+            from agent.authz.context import current_access_context
+            return memory_v5.context(catalog(),current_access_context.get(),session_id)
+        from agent.knowledge.runtime import history_allowed
+        if not history_allowed(session_id):return []
         if not settings.MEMORY_ENABLED or not session_id:
             return []
+        from agent.knowledge.runtime import current_manifest
+        if current_manifest.get() is not None:
+            # Unversioned long-term facts/summaries are quarantined until their
+            # later-stage lineage adapter exists. Session leaves were checked above.
+            return self.memory.get_messages(session_id)
         if hasattr(self.memory, "get_context_messages"):
             return self.memory.get_context_messages(session_id, query)
         return self.memory.get_messages(session_id)

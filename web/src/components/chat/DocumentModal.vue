@@ -20,7 +20,7 @@ const selectedText = ref('')
 const selectionPopoverPos = ref<{ x: number; y: number } | null>(null)
 
 async function fetchDoc() {
-  if (props.docContent) {
+  if (props.docContent && !props.docId) {
     doc.value = {
       title: props.docTitle || '文档详情',
       content: props.docContent
@@ -45,13 +45,13 @@ async function fetchDoc() {
     } else {
       doc.value = {
         title: props.docTitle || '文档详情',
-        content: props.targetSnippet || '暂无详细内容'
+        content: '来源已更新、删除或不再可访问。'
       }
     }
   } catch {
     doc.value = {
       title: props.docTitle || '文档详情',
-      content: props.targetSnippet || '暂无详细内容'
+      content: '来源暂不可访问，请重新核验后再打开。'
     }
   } finally {
     loading.value = false

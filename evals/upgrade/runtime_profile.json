@@ -1,0 +1,64 @@
+{
+  "schema_version": "knowledge.m0.runtime.v1",
+  "selected_model": "qwen-plus",
+  "model_snapshot_status": "provider_returned_alias_only",
+  "docker_image": "deploy-agent:latest",
+  "docker_image_id": "sha256:31c99f1db938613e114161058a3f1666df7ac334d723034bad02457792a60034",
+  "agent_python": "3.11.16",
+  "component_model_python": "3.11.15",
+  "agent_cpu_limit": 2,
+  "agent_memory_limit_bytes": 4294967296,
+  "embedding_model": "local BGE small zh v1.5",
+  "embedding_dimension": 512,
+  "source_mount": "read-only",
+  "data_mount": "tmpfs",
+  "source_profile": "real JWT + SQLite + BM25 + remote model, not production hybrid",
+  "reusable_container": "bank-agent-m0-runner",
+  "evidence": [
+    {
+      "path": "outputs/upgrade/m0-regression-20261019/junit.xml",
+      "sha256": "13cf072b4fa6015fefea3dcb73b5b8791043ecc2f4f1627626107ee9aa1895f0",
+      "scope": "L0 legacy regression 47 passed; test doubles"
+    },
+    {
+      "path": "outputs/upgrade/m0-services-20261019/services-junit.xml",
+      "sha256": "2114b0ecff0fca8fe0f75a3956db9f0757c4efdf06e130401cacc19f7a7ef8a7",
+      "scope": "L1 isolated real services 8 passed"
+    },
+    {
+      "path": "outputs/upgrade/m0-live-20261019/tooling-junit.xml",
+      "sha256": "55068eacc61cfa0cfd642a7484c696b0f4332a016a1f4c45618ff429e2f0cd3d",
+      "scope": "L0 acceptance tooling 12 passed"
+    },
+    {
+      "path": "outputs/upgrade/m0-model-20261019/qwen-plus-001/model_baseline.json",
+      "sha256": "53b24f26729faf3efe4b2f56336e21ee17d6ef214f6f4cd78985edd8f1239218",
+      "scope": "L2 initial prompt 5 failed; retained"
+    },
+    {
+      "path": "outputs/upgrade/m0-model-20261019/qwen-plus-002/model_baseline.json",
+      "sha256": "c98917641f523dda88ad109d7d8c3d90752502dbd69164a82e554b51bfb81167",
+      "scope": "L2 prompt v2 model component 5 passed"
+    },
+    {
+      "path": "outputs/upgrade/m0-live-20261019/live-001/live_agent_baseline.json",
+      "sha256": "3e1f176e884a8796b545d9f9d5419085045f006630407c1e4041d598552f2363",
+      "scope": "L2 real Agent HTTP 6 passed 2 failed"
+    },
+    {
+      "path": "outputs/upgrade/m0-live-20261019/fix-regression-002-junit.xml",
+      "sha256": "6e08e828da3ea9fe3d5bd2205a49a158b32a126246d8b7c409866d700d346f4b",
+      "scope": "L0 repair regression 98 passed"
+    },
+    {
+      "path": "outputs/upgrade/m0-live-20261019/fix-compat-junit.xml",
+      "sha256": "e70720f5e793c910aaffde1e0cc7c47c8a765894ceaf5b70fd8d48d8c51737a2",
+      "scope": "L0 compatibility 27 passed"
+    },
+    {
+      "path": "outputs/upgrade/m0-live-20261019/live-002-fixed/live_agent_baseline.json",
+      "sha256": "24c674aefdce2e610cba5a8c3ae51ed08449d5763e01c2c3c21ce108cc899e3b",
+      "scope": "L2 original Agent HTTP cases 8 passed after repair"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "total_pages": {
+      "minimum": 1,
+      "title": "Total Pages",
+      "type": "integer"
+    },
+    "processed_pages": {
+      "items": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "title": "Processed Pages",
+      "type": "array"
+    },
+    "failed_pages": {
+      "items": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "title": "Failed Pages",
+      "type": "array"
+    },
+    "coverage_status": {
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ],
+      "title": "Coverage Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "total_pages",
+    "processed_pages",
+    "failed_pages",
+    "coverage_status"
+  ],
+  "title": "ParseCoverage",
+  "type": "object"
+}

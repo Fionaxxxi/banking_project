@@ -1,0 +1,6 @@
+*
+!.gitignore
+!README.md
+!benchmark_v1.json
+!benchmark_v1.sha256
+!*.py

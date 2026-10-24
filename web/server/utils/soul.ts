@@ -26,7 +26,8 @@ export async function requestTopicSummarizerFromPersistence(
   topicId: string,
   discussionText: string,
   customTitle?: string,
-  existingInfo?: Record<string, any>
+  existingInfo?: Record<string, any>,
+  sourceArtifactIds: string[] = []
 ): Promise<{
   title: string
   description?: string
@@ -42,14 +43,15 @@ export async function requestTopicSummarizerFromPersistence(
         topic_id: topicId,
         discussion_text: discussionText,
         custom_title: customTitle,
-        existing_info: existingInfo
+        existing_info: existingInfo,
+        source_artifact_ids: sourceArtifactIds
       }
     })
     if (res && res.title) {
       return {
         title: res.title,
         description: res.description,
-        soulContent: res.soul_content,
+          soulContent: res.soulContent || res.soul_content,
         tags: res.tags || []
       }
     }

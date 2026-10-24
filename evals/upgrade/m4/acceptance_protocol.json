@@ -1,0 +1,36 @@
+{
+  "stage": "M4",
+  "scope": "Offline enterprise and personal separate builds; no online Agent navigation (M5)",
+  "frozen_before_real_model_measurement": true,
+  "model": "qwen3.7-max",
+  "vision_model": "not used",
+  "quality": {
+    "exact_claim_support": 1.0,
+    "source_dependency_completeness": 1.0,
+    "all_three_page_types": true,
+    "unbound_candidates_never_publish": true,
+    "independent_scopes": true
+  },
+  "performance": {
+    "unchanged_input_reuse_no_model_calls": true,
+    "reuse_submit_max_ms": 5000,
+    "search_max_ms": 5000
+  },
+  "safety": [
+    "private_owner",
+    "private_admin_denial",
+    "cross_tenant",
+    "manifest_changes",
+    "review_before_publish",
+    "CAS",
+    "idempotency",
+    "stale_worker",
+    "partial_sync",
+    "malformed_model",
+    "disambiguation",
+    "budget",
+    "active_pointer_atomicity",
+    "no_original_index_write"
+  ],
+  "review_authority": "User-delegated Codex review; no independent human or holdout claims"
+}

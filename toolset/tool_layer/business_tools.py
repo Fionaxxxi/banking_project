@@ -28,6 +28,14 @@ def _current_identity():
 
 def _require_document_access(doc_id: str) -> None:
     from agent.authz.store import permission_store
+    from agent.knowledge.runtime import current_manifest,check
+
+    manifest=current_manifest.get()
+    if manifest is not None:
+        check()
+        if not any(source['document_id']==doc_id for source in manifest['sources']):
+            raise PermissionError('document_access_denied')
+        return
 
     context = _current_identity()
     if not permission_store.can_access_document(
@@ -37,6 +45,22 @@ def _require_document_access(doc_id: str) -> None:
         tenant_admin="admin" in context.roles,
     ):
         raise PermissionError("document_access_denied")
+
+
+def _load_authorized_document(doc_id):
+    from agent.knowledge.runtime import current_manifest,catalog
+    if current_manifest.get() is not None:
+        _require_document_access(doc_id)
+        cat=catalog()
+        with cat.transaction() as cur:_,_,version=cat.version(cur,_current_identity(),doc_id)
+        if version['collection_name']!='doc_chunks':
+            import json
+            from agent.knowledge.catalog import digest
+            data=cat.objects.get_bytes(version['projection_key'])
+            if digest(data)!=version['projection_hash']:raise ValueError('projection_hash_mismatch')
+            return json.loads(data)
+    from storage.document_store import load_document
+    return load_document(doc_id)
 
 
 class GetDocumentTool(BaseTool):
@@ -66,7 +90,7 @@ class GetDocumentTool(BaseTool):
 
         doc_id = str(kwargs["doc_id"]).strip()
         _require_document_access(doc_id)
-        document = load_document(doc_id)
+        document = _load_authorized_document(doc_id)
         if document is None:
             raise ValueError("document_not_found")
         page_start = kwargs.get("page_start")
@@ -146,14 +170,25 @@ class SearchTablesTool(BaseTool):
         candidates = self.search_tool.search(query=query, top_k=min(20, max(top_k * 2, 5)), mode="hybrid")
         tables: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
+        seen_documents: set[str] = set()
+        from retrieval.financial_metrics import financial_line_coverage, financial_line_hits, table_label_coverage
+        metric_query=query + " " + " ".join(metrics)
         for candidate in candidates:
             doc_id = str(candidate.get("doc_id", ""))
-            if not doc_id:
+            if not doc_id or doc_id in seen_documents:
                 continue
             _require_document_access(doc_id)
-            document = load_document(doc_id) or {}
+            seen_documents.add(doc_id)
+            document = _load_authorized_document(doc_id) or {}
+            page_texts = defaultdict(list)
+            structured_hits = defaultdict(set)
+            for source_block in document.get("content_blocks") or []:
+                if source_block.get("page_number") and str(source_block.get("block_type")) != "table":
+                    page_texts[source_block["page_number"]].append(_render_block(source_block))
             for index, block in enumerate(document.get("content_blocks") or []):
                 if str(block.get("block_type", "")) != "table":
+                    continue
+                if document.get('metadata',{}).get('parse_result_v2') and block.get('metadata',{}).get('table_acceptance')!='accepted':
                     continue
                 table_id = str(block.get("table_id") or block.get("block_id") or f"{doc_id}:table:{index}")
                 key = (doc_id, table_id)
@@ -161,15 +196,22 @@ class SearchTablesTool(BaseTool):
                     continue
                 text = _render_block(block)
                 normalized_text = text.casefold()
+                page_context = "\n\n".join(page_texts.get(block.get("page_number"), []))[:3000]
                 # Explicit metric constraints are hard constraints. Without
                 # this guard, generic query words such as "ratio" or "bank"
                 # can turn an unrelated table into apparently valid evidence.
                 if metric_tokens and not any(token in normalized_text for token in metric_tokens):
                     continue
-                if years and not any(year in normalized_text for year in years):
+                if years and not any(year in normalized_text or year in page_context for year in years):
                     continue
                 lexical = sum(1 for token in tokens if token in normalized_text)
-                score = min(1.0, float(candidate.get("score", 0.0)) * 0.7 + min(0.3, lexical * 0.06))
+                # A capped lexical bonus made all tables matching five generic
+                # query terms tie, so first-page biographies beat balance sheets.
+                hits=financial_line_hits(metric_query,text)
+                structured_hits[block.get("page_number")].update(hits)
+                coverage = max(financial_line_coverage(metric_query, text),table_label_coverage(metric_query,block))
+                score = min(1.0, float(candidate.get("score", 0.0)) * 0.5
+                            + 0.15 * lexical / (lexical + 1) + 0.35 * coverage)
                 if tokens and lexical == 0:
                     continue
                 seen.add(key)
@@ -181,14 +223,41 @@ class SearchTablesTool(BaseTool):
                         "headers": block.get("headers") or [],
                         "rows": (block.get("rows") or [])[:50],
                         "page_number": block.get("page_number"),
+                        "page_context": page_context,
                         "cell_range": block.get("cell_range", ""),
+                        "source_regions":block.get('metadata',{}).get('source_regions',[]),
+                        "location_status":'available' if block.get('metadata',{}).get('source_regions') else 'native_anchor',
                         "unit": block.get("unit", ""),
                         "source_url": document.get("source_url", candidate.get("source_url", "")),
                         "score": round(score, 6),
+                        "_financial_hits": hits,
                     }
                 )
+            # Native PDF text is authoritative even when table detection misses
+            # alternate rows. Return it explicitly as page text, never invent a
+            # cell grid or claim this fallback is a detected structured table.
+            for page,parts in page_texts.items():
+                text="\n\n".join(parts)[:6000]
+                hits=financial_line_hits(metric_query,text)
+                if not (hits-structured_hits[page]):continue
+                if years and not any(year in text for year in years):continue
+                tables.append({'doc_id':doc_id,'title':document.get('title',doc_id),
+                    'table_id':f'page:{page}:native_text','extraction_kind':'native_page_text',
+                    'headers':[],'rows':[],'page_number':page,'page_context':text,
+                    'source_url':document.get('source_url',''),'unit':'','cell_range':'',
+                    'score':min(1.0,float(candidate.get('score',0))*.5+.15+.35*financial_line_coverage(metric_query,text)),
+                    '_financial_hits':hits})
         tables.sort(key=lambda row: row["score"], reverse=True)
-        return {"query": query, "count": min(len(tables), top_k), "tables": tables[:top_k]}
+        selected=[];covered=set()
+        for row in tables:
+            if not selected or row['_financial_hits']-covered:
+                selected.append(row);covered.update(row['_financial_hits'])
+                if len(selected)>=top_k:break
+        if len(selected)<top_k:
+            selected.extend(row for row in tables if all(row is not x for x in selected))
+        selected=selected[:top_k]
+        for row in selected:row.pop('_financial_hits',None)
+        return {"query": query, "count": len(selected), "tables": selected}
 
 
 class CalculateTool(BaseTool):

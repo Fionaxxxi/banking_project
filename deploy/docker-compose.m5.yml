@@ -1,0 +1,37 @@
+# Independently reversible online features; offline M4 publications remain intact.
+services:
+  web:
+    image: bank-agent-m5-web:current
+  agent:
+    environment:
+      KNOWLEDGE_WIKI_ENTERPRISE_ONLINE: "true"
+      KNOWLEDGE_WIKI_PERSONAL_ONLINE: "true"
+      KNOWLEDGE_MEMORY_V5_ENABLED: "true"
+      KNOWLEDGE_RESEARCH_V5_ENABLED: "true"
+    volumes:
+      - ./postgres/007_online_governance.sql:/app/deploy/postgres/007_online_governance.sql:ro
+      - ./docker-compose.m5.yml:/app/deploy/docker-compose.m5.yml:ro
+  platform-worker:
+    volumes:
+      - ./postgres/007_online_governance.sql:/app/deploy/postgres/007_online_governance.sql:ro
+  platform-dispatcher:
+    volumes:
+      - ./postgres/007_online_governance.sql:/app/deploy/postgres/007_online_governance.sql:ro
+  research-worker:
+    environment:
+      KNOWLEDGE_MULTIMODAL_ENABLED: "true"
+      VISION_MODEL: qwen3-vl-plus
+      OBJECT_STORAGE_BACKEND: minio
+      OBJECT_STORAGE_ENDPOINT: object-store:9000
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-bankagent}
+      OBJECT_STORAGE_SECRET_KEY: ${REDIS_PASSWORD}
+      OBJECT_STORAGE_BUCKET: bank-agent
+      KNOWLEDGE_WIKI_ENTERPRISE_ONLINE: "true"
+      KNOWLEDGE_WIKI_PERSONAL_ONLINE: "true"
+      KNOWLEDGE_MEMORY_V5_ENABLED: "true"
+      KNOWLEDGE_RESEARCH_V5_ENABLED: "true"
+    volumes:
+      - ./postgres/007_online_governance.sql:/app/deploy/postgres/007_online_governance.sql:ro
+  research-dispatcher:
+    volumes:
+      - ./postgres/007_online_governance.sql:/app/deploy/postgres/007_online_governance.sql:ro

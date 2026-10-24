@@ -1,4 +1,5 @@
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -21,13 +22,23 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 
+@lru_cache(maxsize=4)
+def _shared_cross_encoder(model_path: str, manifest_path: str):
+    """Share immutable model weights, never request state or document permissions."""
+    return CrossEncoderReranker(model_id=model_path, revision=None, asset_manifest=manifest_path) if model_path else CrossEncoderReranker()
+
+
 def _build_default_search_tool() -> SearchTool:
     rerank_enabled = os.getenv("RERANK_ENABLED", "true").strip().lower()
     rerank_provider = os.getenv("RERANK_PROVIDER", "embedding").strip().lower()
     if rerank_enabled in {"0", "false", "no", "off"}:
         reranker = None
     elif rerank_provider == "cross_encoder":
-        reranker = CrossEncoderReranker()
+        model_path = os.getenv("RERANK_MODEL_PATH", "").strip()
+        manifest_path = os.getenv("RERANK_MODEL_MANIFEST", "").strip()
+        if model_path and not manifest_path:
+            raise ValueError("local reranker requires a pinned asset manifest")
+        reranker = _shared_cross_encoder(model_path, manifest_path)
     else:
         reranker = EmbeddingReranker()
     rewrite_enabled = os.getenv("QUERY_REWRITE_ENABLED", "false").strip().lower()
@@ -86,6 +97,7 @@ def _build_default_search_tool() -> SearchTool:
         reranker=reranker,
         rerank_top_n=_env_int("RERANK_TOP_N", 10, minimum=5, maximum=50),
         rerank_modes={"hybrid"},
+        rerank_fail_open=os.getenv("RERANK_FAIL_OPEN", "true").lower() not in {"0", "false", "no"},
         retrieval_orchestrator=orchestrator,
         backend_timeout_seconds=_env_int(
             "RETRIEVAL_BACKEND_TIMEOUT_MS", 2000, minimum=1
@@ -121,6 +133,12 @@ class ToolRegistry:
             # Register default tools in the toolset layer
             search_tool = _build_default_search_tool()
             default_tools = [search_tool, *build_business_tools(search_tool)]
+            if any(os.getenv(k,'false')=='true' for k in ('KNOWLEDGE_WIKI_ENTERPRISE_ONLINE','KNOWLEDGE_WIKI_PERSONAL_ONLINE')):
+                from .wiki_tools import build_wiki_tools
+                default_tools.extend(build_wiki_tools(search_tool))
+            if os.getenv('KNOWLEDGE_MULTIMODAL_ENABLED','false').lower()=='true':
+                from .multimodal_tools import build_multimodal_tools
+                default_tools.extend(build_multimodal_tools())
         else:
             default_tools = tools
 
@@ -129,6 +147,7 @@ class ToolRegistry:
 
     def register_tool(self, tool: BaseTool) -> None:
         """Registers a new tool instance in the registry."""
+        if tool.name in self._tools:raise ValueError('duplicate_tool_name: '+tool.name)
         self._tools[tool.name] = tool
 
     def get_tool(self, name: str) -> Optional[BaseTool]:

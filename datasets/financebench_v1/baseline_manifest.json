@@ -1,0 +1,222 @@
+{
+  "version": "finance_corpus_baseline_v1",
+  "state": "inputs_frozen_quality_labels_pending",
+  "documents": 29,
+  "sources": [
+    {
+      "id": "cmb-2024",
+      "path": "datasets/finance_zh_v1/originals/cmb-2024.pdf",
+      "sha256": "985fb518ac56cbde0b1b0ff12a0e8834f04f96a12fbf9b52b65fa5350a2980d6",
+      "language": "zh"
+    },
+    {
+      "id": "cmb-2023",
+      "path": "datasets/finance_zh_v1/originals/cmb-2023.pdf",
+      "sha256": "1ba38f09d9e90b326c3d2d985c2b62a0d3d5b743d45c18fc0476428bfd7a3043",
+      "language": "zh"
+    },
+    {
+      "id": "boc-2024",
+      "path": "datasets/finance_zh_v1/originals/boc-2024.pdf",
+      "sha256": "a160e1506c680871bce890384eab6220854c70e0745990132d5e8b7474281573",
+      "language": "zh"
+    },
+    {
+      "id": "boc-2023",
+      "path": "datasets/finance_zh_v1/originals/boc-2023.pdf",
+      "sha256": "476d9629cc4caaa0363913b4d3d225ed723b29c7723166982115dd92cc7779ea",
+      "language": "zh"
+    },
+    {
+      "id": "cmbc-2024",
+      "path": "datasets/finance_zh_v1/originals/cmbc-2024.pdf",
+      "sha256": "0c7e356c2adc843f5e81bd364d37fa52cc36a47cb9b86e3a10513fe0546f38ab",
+      "language": "zh"
+    },
+    {
+      "id": "pingan-esg-2024",
+      "path": "datasets/finance_zh_v1/originals/pingan-esg-2024.pdf",
+      "sha256": "8df1a3e3a5e5590404f0ecb34dc214d544515bda60dae71de8b1b302f6ca9308",
+      "language": "zh"
+    },
+    {
+      "id": "hk-finance-2026",
+      "path": "datasets/finance_zh_v1/originals/hk-finance-2026.xlsx",
+      "sha256": "dc6d84ba4e019defa7d3a8c0c3a94d9c257da7af5d6d77884a47f1ae817bf154",
+      "language": "zh"
+    },
+    {
+      "id": "bali-fintech-2018",
+      "path": "datasets/finance_zh_v1/originals/bali-fintech-2018.docx",
+      "sha256": "bb15303c003ed37155d3a5330bb0a7c9e43698ddce143b2eab7fe576c75dec7b",
+      "language": "zh"
+    },
+    {
+      "id": "reading-conventions-zh",
+      "path": "datasets/finance_zh_v1/curated/中文财务资料阅读与引用约定.md",
+      "sha256": "ee7679537bbdcfdeb50641c259b2281b8ebbfa1a2c8f8c4ac047b0d86e650f86",
+      "language": "zh"
+    },
+    {
+      "id": "fb-v1-3m-2022-10k",
+      "path": "datasets/financebench_v1/originals/3M_2022_10K.pdf",
+      "sha256": "d5cf549543a24b04228fd2af979ff2ca94cf64fb008a789340cb9117fbcfde5d",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-activisionblizzard-2019-10k",
+      "path": "datasets/financebench_v1/originals/ACTIVISIONBLIZZARD_2019_10K.pdf",
+      "sha256": "017f1bbc1e37f2945a41fa2b5cf39d822e1e9d435a2c2b9c6b1cc76cd114a2df",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-adobe-2022-10k",
+      "path": "datasets/financebench_v1/originals/ADOBE_2022_10K.pdf",
+      "sha256": "ce8c716abac26bfa38ae6b71d703112852c8591a4bb19f7c1177beb1dfc87ad2",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-amcor-2023-10k",
+      "path": "datasets/financebench_v1/originals/AMCOR_2023_10K.pdf",
+      "sha256": "84d7a0291a12f4e68352750dccda3754c78eefdf06e0b5462046357a1ed53332",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-amd-2022-10k",
+      "path": "datasets/financebench_v1/originals/AMD_2022_10K.pdf",
+      "sha256": "a3bd74088fae0ad4aa03d04998a1f4c64fd0b3c693841601b0ac49b46cf5c1f4",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-americanexpress-2022-10k",
+      "path": "datasets/financebench_v1/originals/AMERICANEXPRESS_2022_10K.pdf",
+      "sha256": "d3bbc7ab23d6160e07eab50a359e4d68c40efff9fde3baa168e7c40e06f568e6",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-americanwaterworks-2022-10k",
+      "path": "datasets/financebench_v1/originals/AMERICANWATERWORKS_2022_10K.pdf",
+      "sha256": "aea336531f1f8b10ecee1dd61066aab29794504f1f4a1407c857bd1e20d7da40",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-bestbuy-2023-10k",
+      "path": "datasets/financebench_v1/originals/BESTBUY_2023_10K.pdf",
+      "sha256": "7ca465d31a08be29e8c08d756644d33d818c7254a1215720f265227005cda696",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-bestbuy-2024q2-10q",
+      "path": "datasets/financebench_v1/originals/BESTBUY_2024Q2_10Q.pdf",
+      "sha256": "cf9efb922bdd28d726d7e1605c5fa1f263dda72e033989e3bc9ee3a3bb356c03",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-boeing-2022-10k",
+      "path": "datasets/financebench_v1/originals/BOEING_2022_10K.pdf",
+      "sha256": "09285ff7ee737d3302977104aa05cc53c9dfb0161f3461a89b583dc38b9f2ab6",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-corning-2022-10k",
+      "path": "datasets/financebench_v1/originals/CORNING_2022_10K.pdf",
+      "sha256": "a63f102f045826b38ad21a606c33710f62932646fd7c0f1852ce411a4397a3ee",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-cvshealth-2022-10k",
+      "path": "datasets/financebench_v1/originals/CVSHEALTH_2022_10K.pdf",
+      "sha256": "183c196a41793cd50002ff6b88f8c6d32e4fcb1117ab490a732414e1208cda8f",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-johnson-johnson-2022-10k",
+      "path": "datasets/financebench_v1/originals/JOHNSON_JOHNSON_2022_10K.pdf",
+      "sha256": "dba7d6cc97734abd6dcbc1a6a34f82b5d228e60d0a1a32425a90404fd4d3e290",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-jpmorgan-2022-10k",
+      "path": "datasets/financebench_v1/originals/JPMORGAN_2022_10K.pdf",
+      "sha256": "c269899950f36edfa496e3c8447a51d86d0a206442a96dc24dcd9317d55b957c",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-microsoft-2023-10k",
+      "path": "datasets/financebench_v1/originals/MICROSOFT_2023_10K.pdf",
+      "sha256": "e534af371c824aab19b8d01f8bc0e9d1e0a3fb418a33119c5224a53d20a0d37b",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-nike-2023-10k",
+      "path": "datasets/financebench_v1/originals/NIKE_2023_10K.pdf",
+      "sha256": "51f5a0fc6ede20de4f5cfdeae8791a57bdd65c95db2ceb263eb120696ff90172",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-pepsico-2022-10k",
+      "path": "datasets/financebench_v1/originals/PEPSICO_2022_10K.pdf",
+      "sha256": "7d8a9f3374e429c58f101319e2da8a0e601a89859e1e4f6854163dd5f8ce6b47",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-pfizer-2023q2-10q",
+      "path": "datasets/financebench_v1/originals/Pfizer_2023Q2_10Q.pdf",
+      "sha256": "bf6c059a1dd71bd56581c94bce650bd85b56de2f4d0a25b45f05804a8bd6684d",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-ultabeauty-2023-10k",
+      "path": "datasets/financebench_v1/originals/ULTABEAUTY_2023_10K.pdf",
+      "sha256": "cdf2ebcfbc2eb9ecf880126d38b186cac1f683dae5bcb50cad15176bfc449ff4",
+      "language": "en"
+    },
+    {
+      "id": "fb-v1-verizon-2022-10k",
+      "path": "datasets/financebench_v1/originals/VERIZON_2022_10K.pdf",
+      "sha256": "403d7346e8a059472863d1789527f16e5127a61c2f6c4429012e6227f27576d7",
+      "language": "en"
+    }
+  ],
+  "code_and_config_sha256": {
+    "eval/upgrade/append_financebench.py": "a376abe110128a9319dc457aa0a6e883303bf138d819fcca8f961f3fb2e82d94",
+    "data-pipeline/parsers/pdf_parser.py": "d1ce2f598aabcc51f50c2cb0d4deeac18f5f9c24687d76e09742546e8f752488",
+    "data-pipeline/pipeline/chunker.py": "00beb5751c2508c22926f400c61f0a468c10a1278739c38fbd521bf046a58016",
+    "data-pipeline/pipeline/embedder.py": "8c9c3acde80a8b8f356b0aae3c687c032630641dd67847840379c68592dc6fea",
+    "toolset/retrieval/english_analyzer.py": "f7356ef73afd5c77dd570931944f4cf1d9efc4bb05dea6a9e07c972a6e5f9932",
+    "toolset/retrieval/bm25_index.py": "42de19ef9579d408a9f15331015a9b24a1be398219c26b64249323fd6ed6dc21",
+    "deploy/docker-compose.finance-zh.yml": "86b3f004ed2ac0c8356861507d9d6555237cf867c522d45c0a4e951d11e276f4",
+    "datasets/financebench_v1/questions.zh.draft.json": "107323813670229cb2494b6757ab0b1322d4041c9cbea6b5ade30ded2d590e8b",
+    "datasets/financebench_v1/runtime_profile.json": "58eabb4f3b947ea451d6d0d68e4bf6e96a6ac610c75fc59ef999205a27e8fbb3"
+  },
+  "embedding": {
+    "name": "bge-small-zh-v1.5",
+    "dimension": 512,
+    "file_sha256": {
+      "config.json": "3853a7979202c348751b753e36f579c41d8da7d36af617d3d907e1fc9b441f2a",
+      "config_sentence_transformers.json": "940d5f50db195fa6e5e6a4f122c095f77880de259d74b14a65779ed48bdd7c56",
+      "model.safetensors": "354763b9b1357bc9c44f62c6be2276321081ed2567773608c0d0785b61d5a026",
+      "modules.json": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+      "sentence_bert_config.json": "84e39fda68ccbff05bfa723ae9c0e70e23e2ec373b76e0f8c6e71af72a693cbf",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "tokenizer.json": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+      "tokenizer_config.json": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a",
+      "vocab.txt": "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c"
+    },
+    "ingestion_omp_threads": 8
+  },
+  "generation": {
+    "model": "qwen-plus",
+    "immutable_provider_version": false
+  },
+  "question_answer_language": "zh",
+  "split": "development_regression",
+  "m0_acceptance": "paused",
+  "quality_baseline": "not_measured",
+  "performance_baseline": "not_measured",
+  "notes": [
+    "输入清单不是质量基线结果；中文译题与证据标签仍须审核",
+    "升级后必须使用同一原件重建索引后比较",
+    "英文财报原文保持英文，中文问答应单独评测跨语言检索"
+  ]
+}

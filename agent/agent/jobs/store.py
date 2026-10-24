@@ -152,7 +152,7 @@ class PostgresJobStore:
             cur.execute(
                 """UPDATE platform_jobs SET status='running',worker_id=%s,attempt=attempt+1,
                    started_at=COALESCE(started_at,NOW()),updated_at=NOW(),version=version+1
-                   WHERE id=%s AND status IN ('queued','running') AND cancel_requested=FALSE
+                   WHERE id=%s AND (status='queued' OR (status='running' AND updated_at<NOW()-INTERVAL '5 minutes')) AND cancel_requested=FALSE
                    RETURNING *""",
                 (worker_id, job_id),
             )
@@ -173,21 +173,42 @@ class PostgresJobStore:
             raise JobVersionConflict(job_id)
         return self._record(row)
 
-    def finish(self, job_id: str, result: dict) -> None:
+    def renew_lease(self, job_id: str, worker_id: str, expected_version: int) -> bool:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE platform_jobs SET updated_at=NOW() WHERE id=%s AND worker_id=%s AND version=%s AND status='running' AND NOT cancel_requested",(job_id,worker_id,expected_version))
+            return cur.rowcount==1
+
+    def recover_stale_jobs(self) -> None:
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT * FROM platform_jobs WHERE status IN ('queued','running') AND (cancel_requested OR (status='running' AND updated_at<NOW()-INTERVAL '5 minutes')) ORDER BY updated_at LIMIT 100 FOR UPDATE SKIP LOCKED")
+            for row in cur.fetchall():
+                status='cancelled' if row['cancel_requested'] else 'queued' if row['attempt']<row['max_attempts'] else 'failed'
+                cur.execute("UPDATE platform_jobs SET status=%s,worker_id=NULL,version=version+1,updated_at=NOW(),completed_at=CASE WHEN %s='queued' THEN NULL ELSE NOW() END WHERE id=%s",(status,status,row['id']))
+                if status=='queued':cur.execute('INSERT INTO platform_outbox(job_id,tenant_id,priority,payload) VALUES(%s,%s,%s,%s::jsonb)',(row['id'],row['tenant_id'],row['priority'],json.dumps({'job_id':row['id']})))
+                if status in {'failed','cancelled'} and row['job_type']=='knowledge_ingestion':
+                    cur.execute("UPDATE knowledge_versions SET status=%s WHERE job_id=%s AND status NOT IN('active','deleted','stale')",(status,row['id']))
+
+    def finish(self, job_id: str, result: dict, *, expected_version: int | None = None, worker_id: str | None = None) -> None:
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(
                 """UPDATE platform_jobs SET status='succeeded',progress=100,result=%s::jsonb,
-                   completed_at=NOW(),updated_at=NOW(),version=version+1 WHERE id=%s""",
-                (json.dumps(result, ensure_ascii=False), job_id),
+                   completed_at=NOW(),updated_at=NOW(),version=version+1 WHERE id=%s
+                   AND status='running' AND cancel_requested=FALSE
+                   AND (%s::integer IS NULL OR version=%s) AND (%s::text IS NULL OR worker_id=%s)""",
+                (json.dumps(result, ensure_ascii=False), job_id, expected_version, expected_version, worker_id, worker_id),
             )
+            if cur.rowcount != 1:
+                raise JobVersionConflict(job_id)
             cur.execute("INSERT INTO platform_job_events(job_id,event_type,payload) VALUES(%s,'succeeded',%s::jsonb)", (job_id, json.dumps(result, ensure_ascii=False)))
 
-    def fail(self, job_id: str, category: str, message: str, *, retry: bool) -> None:
+    def fail(self, job_id: str, category: str, message: str, *, retry: bool, expected_version: int | None = None, worker_id: str | None = None) -> None:
         with self._connect() as conn, conn.cursor() as cur:
-            cur.execute("SELECT attempt,max_attempts,tenant_id,priority FROM platform_jobs WHERE id=%s FOR UPDATE", (job_id,))
+            cur.execute("SELECT * FROM platform_jobs WHERE id=%s FOR UPDATE", (job_id,))
             row = cur.fetchone()
             if not row:
                 return
+            if row['status'] != 'running' or row['cancel_requested'] or (expected_version is not None and row['version'] != expected_version) or (worker_id is not None and row['worker_id'] != worker_id):
+                raise JobVersionConflict(job_id)
             should_retry = retry and row["attempt"] < row["max_attempts"]
             status = "queued" if should_retry else "failed"
             cur.execute(

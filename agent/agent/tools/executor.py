@@ -90,6 +90,8 @@ class ToolExecutor:
                 started,
             )
 
+        from agent.research.resources import tool_reservation
+        tool_reservation(tool.name, parsed_arguments)
         try:
             if tool.name == "search_documents" and callable(
                 getattr(tool, "search", None)
@@ -147,12 +149,19 @@ class ToolExecutor:
                 started,
             )
 
+        try:
+            from agent.knowledge.runtime import current_manifest
+            from agent.knowledge.evidence import bind_evidence
+            evidence=bind_evidence(evidence,current_manifest.get())
+        except Exception:
+            return self._failure(tool_call_id,tool_name,'unverified_evidence','Tool evidence is outside the authorized source manifest',started)
         result = ToolExecutionResult(
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             success=True,
             data=data,
             evidence=evidence,
+            structured_evidence=self._structured_evidence(tool_name,data),
             elapsed_ms=self._elapsed_ms(started),
         )
         self.logger.info(
@@ -165,6 +174,14 @@ class ToolExecutor:
             result.elapsed_ms,
         )
         return result
+
+    @staticmethod
+    def _structured_evidence(name,data):
+        if name=='query_table_cells':
+            return [{key:cell[key] for key in ('evidence_kind','evidence_id','source','source_regions','raw_text','normalized_value','citation_authority')} for cell in data.get('candidates',[])]
+        if name=='calculate_from_evidence':
+            return [{key:data[key] for key in ('evidence_kind','evidence_id','sources','formula','result','citation_authority','dependencies_complete')}]
+        return []
 
     def _run_with_timeout(
         self,
@@ -183,7 +200,9 @@ class ToolExecutor:
         tool: BaseTool,
         arguments: dict[str, Any],
     ) -> tuple[dict[str, Any], list[Evidence]]:
-        raw_result = tool.execute(**arguments)
+        from agent.knowledge.runtime import scoped_tool
+        raw_result=scoped_tool(tool,arguments)
+        if raw_result is None:raw_result = tool.execute(**arguments)
         if isinstance(raw_result, dict):
             data = raw_result
         else:
@@ -220,6 +239,12 @@ class ToolExecutor:
                 content=row.get("chunk_text", row.get("content", "")),
                 source_url=row.get("source_url", ""),
                 score=row["score"],
+                page_start=row.get("page_start"),
+                page_end=row.get("page_end"),
+                cell_range=row.get("cell_range", ""),
+                table_id=row.get("table_id", ""),
+                source_regions=row.get('source_regions',[]),location_status=row.get('location_status','unavailable'),
+                source=row.get('source'),
                 retrieval_query=query,
                 retrieval_mode=mode,
                 retrieval_attempt=retrieval_attempt,
@@ -237,6 +262,12 @@ class ToolExecutor:
     ) -> list[Evidence]:
         """Normalize evidence-producing business tools into the Agent contract."""
         query = str(arguments.get("query") or arguments.get("section") or tool_name)
+        if tool_name=='wiki_search_evidence':
+            return [Evidence(doc_id=r['doc_id'],chunk_id=r['chunk_id'],title=r['title'],content=r.get('chunk_text',r.get('content','')),
+                source=r.get('source'),source_url=r.get('source_url',''),score=max(0,min(1,r['score'])),
+                source_regions=r.get('source_regions',[]),location_status=r.get('location_status','unavailable'),
+                retrieval_query=query,retrieval_mode='hybrid',retrieval_attempt=retrieval_attempt) for r in data.get('original_results',[])]
+        if tool_name.startswith('wiki_'):return []
         if tool_name == "get_document":
             content = str(data.get("content", "")).strip()
             if not content:
@@ -254,6 +285,10 @@ class ToolExecutor:
                 retrieval_query=query,
                 retrieval_mode="document_read",
                 retrieval_attempt=retrieval_attempt,
+                page_start=page_range[0] if page_range else None,
+                page_end=page_range[1] if len(page_range)>1 else None,
+                source=data.get('source'),
+                source_regions=data.get('source_regions',[]),
             )]
         if tool_name == "search_tables":
             rows = []
@@ -265,16 +300,25 @@ class ToolExecutor:
                 headers = table.get("headers") or []
                 body = table.get("rows") or []
                 content = json.dumps({"headers": headers, "rows": body, "unit": table.get("unit", "")}, ensure_ascii=False)
+                if table.get("page_context"):
+                    content = ("Original page text:\n" + str(table["page_context"]) if table.get("extraction_kind")=="native_page_text"
+                               else "Original page context:\n" + str(table["page_context"]) + "\n\nMatched table:\n" + content)
                 rows.append(Evidence(
                     doc_id=doc_id,
-                    chunk_id=f"{doc_id}:table:{table_id}",
+                    chunk_id=(f"{doc_id}:{table_id}" if table.get("extraction_kind")=="native_page_text" else f"{doc_id}:table:{table_id}"),
                     title=str(table.get("title") or doc_id),
                     content=content,
                     source_url=str(table.get("source_url", "")),
                     score=max(0.0, min(1.0, float(table.get("score", 0.0)))),
                     retrieval_query=query,
-                    retrieval_mode="table",
+                    retrieval_mode="document_read" if table.get("extraction_kind")=="native_page_text" else "table",
                     retrieval_attempt=retrieval_attempt,
+                    page_start=table.get("page_number"),
+                    page_end=table.get("page_number"),
+                    table_id="" if table.get("extraction_kind")=="native_page_text" else table_id,
+                    cell_range=table.get("cell_range", ""),
+                    source_regions=table.get('source_regions',[]),location_status=table.get('location_status','unavailable'),
+                    source=table.get('source'),
                 ))
             return rows
         if tool_name == "web_research":

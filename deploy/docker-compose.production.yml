@@ -41,8 +41,8 @@ services:
       RERANK_PROVIDER: embedding
       HYBRID_INTENT_ROUTER_ENABLED: "true"
       INTENT_EMBEDDING_MODEL_PATH: /root/.cache/huggingface/hub/models--BAAI--bge-small-en-v1.5/snapshots/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
-      LLM_MODEL: deepseek-v4.1-flash
-      RESEARCH_MODEL: deepseek-v4.1-flash
+      LLM_MODEL: qwen-max
+      RESEARCH_MODEL: qwen-max
       RESEARCH_LLM_PLANNING_ENABLED: "true"
       RESEARCH_AGENT_LOOP_ENABLED: "true"
       RESEARCH_LLM_REPORT_ENABLED: "true"
@@ -144,8 +144,8 @@ services:
     env_file:
       - ../agent/.env
     environment:
-      LLM_MODEL: deepseek-v4.1-flash
-      RESEARCH_MODEL: deepseek-v4.1-flash
+      LLM_MODEL: qwen-max
+      RESEARCH_MODEL: qwen-max
       RESEARCH_AGENT_LOOP_ENABLED: "true"
       RESEARCH_LLM_REPORT_ENABLED: "true"
       RESEARCH_AGENT_MAX_STEPS: "4"

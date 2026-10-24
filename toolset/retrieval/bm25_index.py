@@ -3,6 +3,7 @@
 import json
 import os
 import pickle
+import tempfile
 
 from rank_bm25 import BM25Okapi
 from retrieval.english_analyzer import EnglishAnalyzer
@@ -120,8 +121,18 @@ class BM25Index:
             "tokenized_corpus": self._tokenized_corpus,
             "chunk_meta": self._chunk_meta,
         }
-        with open(path, "wb") as f:
-            pickle.dump(data, f)
+        # Readers see a complete old or new projection, never half a pickle.
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="wb", dir=parent_dir or ".", prefix=os.path.basename(path)+".", suffix=".tmp", delete=False) as f:
+                temporary = f.name
+                pickle.dump(data, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temporary, path)
+        finally:
+            if temporary and os.path.exists(temporary):
+                os.unlink(temporary)
 
     def load(self, path: str):
         """Load an index only when it matches the active analyzer."""

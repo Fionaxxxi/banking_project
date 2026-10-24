@@ -1,0 +1,104 @@
+[
+  {
+    "id": "B0-QA",
+    "layer": "L2",
+    "scenario": "普通知识问答",
+    "fixture": [
+      "E",
+      "A",
+      "B",
+      "T2"
+    ],
+    "precondition": "isolated users/tenant/KB/object/index/queue prefixes",
+    "action": "ask synthetic 2025 income",
+    "assertion": "literal amount/unit and supporting citation",
+    "cleanup": "delete isolated resources only; verify tombstone before physical cleanup",
+    "cost_limit": "no paid calls from M0 runner",
+    "failure_category": "baseline_unavailable"
+  },
+  {
+    "id": "B0-MULTITURN",
+    "layer": "L2",
+    "scenario": "多轮",
+    "fixture": [
+      "E",
+      "A",
+      "B",
+      "T2"
+    ],
+    "precondition": "isolated users/tenant/KB/object/index/queue prefixes",
+    "action": "ask 2024 in same session",
+    "assertion": "correct period and session isolation",
+    "cleanup": "delete isolated resources only; verify tombstone before physical cleanup",
+    "cost_limit": "no paid calls from M0 runner",
+    "failure_category": "baseline_unavailable"
+  },
+  {
+    "id": "B0-CITATION",
+    "layer": "L3",
+    "scenario": "引用",
+    "fixture": [
+      "E",
+      "A",
+      "B",
+      "T2"
+    ],
+    "precondition": "isolated users/tenant/KB/object/index/queue prefixes",
+    "action": "open returned citation",
+    "assertion": "authorized original and supported snippet",
+    "cleanup": "delete isolated resources only; verify tombstone before physical cleanup",
+    "cost_limit": "no paid calls from M0 runner",
+    "failure_category": "baseline_unavailable"
+  },
+  {
+    "id": "B0-UPLOAD",
+    "layer": "L3",
+    "scenario": "上传",
+    "fixture": [
+      "E",
+      "A",
+      "B",
+      "T2"
+    ],
+    "precondition": "isolated users/tenant/KB/object/index/queue prefixes",
+    "action": "upload same synthetic file twice through BFF",
+    "assertion": "valid multipart and recorded job/idempotency behavior",
+    "cleanup": "delete isolated resources only; verify tombstone before physical cleanup",
+    "cost_limit": "no paid calls from M0 runner",
+    "failure_category": "baseline_unavailable"
+  },
+  {
+    "id": "B0-ACL",
+    "layer": "L3",
+    "scenario": "ACL",
+    "fixture": [
+      "E",
+      "A",
+      "B",
+      "T2"
+    ],
+    "precondition": "isolated users/tenant/KB/object/index/queue prefixes",
+    "action": "Bob and T2 request Alice document and job",
+    "assertion": "no title/body/status leakage",
+    "cleanup": "delete isolated resources only; verify tombstone before physical cleanup",
+    "cost_limit": "no paid calls from M0 runner",
+    "failure_category": "baseline_unavailable"
+  },
+  {
+    "id": "B0-APPROVAL",
+    "layer": "L3",
+    "scenario": "研究审批",
+    "fixture": [
+      "E",
+      "A",
+      "B",
+      "T2"
+    ],
+    "precondition": "isolated users/tenant/KB/object/index/queue prefixes",
+    "action": "create research then approve permitted stage",
+    "assertion": "no premature execution or out-of-scope evidence",
+    "cleanup": "delete isolated resources only; verify tombstone before physical cleanup",
+    "cost_limit": "no paid calls from M0 runner",
+    "failure_category": "baseline_unavailable"
+  }
+]

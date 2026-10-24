@@ -35,9 +35,14 @@ class ResearchApplication:
                 self.lease_manager = None
 
     def create(self, request: ResearchRequest) -> ResearchJob:
+        if any(s.source_scope != 'enterprise' for s in request.knowledge_sources):
+            if any(s.lower() not in {'local','enterprise','private','mixed'} for s in request.source_scope):
+                raise ValueError('private_external_research_forbidden')
+            request = request.model_copy(update={'require_approval':True,'require_evidence_approval':True,'require_report_approval':True,'source_scope':['local']})
         rid = f"research-{uuid4().hex[:12]}"
         job = ResearchJob(research_id=rid, request=request, status=ResearchStatus.PLANNING)
         job.plan = self.planner.create(rid, request.query, request.source_scope)
+        self._bound_plan(job.plan,request)
         job.approved_source_scope = list(job.plan.source_scope)
         job.budget_usage.approved_searches = job.plan.max_total_searches
         errors = self.validator.validate(job.plan)
@@ -87,6 +92,7 @@ class ResearchApplication:
         if job.plan.version != patch.expected_version: raise ValueError("plan_version_conflict")
         updates = patch.model_dump(exclude={"expected_version"}, exclude_none=True)
         candidate = ResearchPlan.model_validate({**job.plan.model_dump(mode="python"), **updates})
+        self._bound_plan(candidate,job.request)
         candidate.version = job.plan.version + 1
         candidate.status = "draft"
         errors = self.validator.validate(candidate)
@@ -104,6 +110,7 @@ class ResearchApplication:
         before = job.plan.version
         objective = (query or job.plan.objective).strip()
         new_plan = self.planner.create(research_id, objective, job.plan.source_scope, guidance=comment)
+        self._bound_plan(new_plan,job.request)
         new_plan.version = before + 1
         errors = self.validator.validate(new_plan)
         if errors: raise ValueError(";".join(errors))
@@ -248,6 +255,33 @@ class ResearchApplication:
         return job
 
     async def run(self, research_id: str, worker=None) -> ResearchJob:
+        from agent.knowledge.runtime import enabled,current_manifest,check
+        if not enabled():return await self._run_scoped(research_id,worker)
+        from agent.authz.context import current_access_context
+        from agent.authz.models import AccessContext
+        import time
+        job=self._required(research_id)
+        if not job.request.knowledge_sources:raise ValueError('source_unverified')
+        access=current_access_context.set(AccessContext(user_id=job.request.user_id,tenant_id=job.request.tenant_id,roles=set(job.request.requester_roles)))
+        manifest=current_manifest.set({'sources':[s.model_dump() for s in job.request.knowledge_sources],'expires_at_ms':int(time.time()*1000)+300000})
+        from .resources import active_budget, configure, usage
+        budget = None
+        try:
+            check()
+            if os.getenv('KNOWLEDGE_RESEARCH_V5_ENABLED','false').lower() == 'true':
+                configure(job)
+                budget = active_budget.set(research_id)
+            result=await self._run_scoped(research_id,worker)
+            check()
+            if budget is not None:
+                result.resource_usage = usage(result)
+            return result
+        finally:
+            if budget is not None: active_budget.reset(budget)
+            current_manifest.reset(manifest)
+            current_access_context.reset(access)
+
+    async def _run_scoped(self, research_id: str, worker=None) -> ResearchJob:
         job = self._required(research_id)
         if job.status not in {ResearchStatus.READY, ResearchStatus.RESEARCHING}: raise ValueError("job is not ready")
         job.status = ResearchStatus.RESEARCHING; self.store.save(job)
@@ -276,6 +310,10 @@ class ResearchApplication:
                 results = await asyncio.gather(*(worker(job, task) for task in batch), return_exceptions=True)
                 for task, result in zip(batch, results):
                     task.attempts += 1
+                    from .resources import BudgetExceeded
+                    if isinstance(result, BudgetExceeded):
+                        task.status = TaskStatus.PENDING
+                        continue
                     if isinstance(result, Exception):
                         task.status = TaskStatus.FAILED; task.critical = False
                         self.store.emit(ResearchEvent(event="task_failed", research_id=research_id, status=job.status, message=str(result), data={"task_id": task.task_id}))
@@ -287,6 +325,9 @@ class ResearchApplication:
                         self.store.emit(ResearchEvent(event="task_completed", research_id=research_id, status=job.status, data={"task_id": task.task_id, "evidence_count": len(result or [])}))
                 job.evidence_ids = [eid for task in job.plan.tasks for eid in task.evidence_ids]
                 self._snapshot_evidence(job)
+                exhausted = next((r for r in results if isinstance(r, BudgetExceeded)), None)
+                if exhausted is not None:
+                    raise exhausted
                 job.checkpoint_id = self.store.checkpoint(job); self.store.save(job)
             if job.execution_phase == "research":
                 job.evidence_review = self._build_evidence_review(job)
@@ -301,6 +342,11 @@ class ResearchApplication:
             job.draft_report = await asyncio.to_thread(self._write_report, job)
             job.report_version += 1
             job.status = ResearchStatus.VERIFYING
+            if os.getenv('KNOWLEDGE_RESEARCH_V5_ENABLED','false').lower() == 'true':
+                from .claims import verify
+                job.claim_verification = verify(job.draft_report,self.list_evidence(job))
+                # Drafts with unresolved claims may be inspected, but never silently released.
+                job.request.require_report_approval = True
             if not job.continue_with_gaps and not job.evidence_ids and any(task.critical for task in job.plan.tasks): raise ValueError("insufficient_evidence")
             if job.request.require_report_approval:
                 job.execution_phase = "final_approval"
@@ -316,6 +362,21 @@ class ResearchApplication:
             self.store.emit(ResearchEvent(event="job_cancelled", research_id=research_id, status=job.status))
             return job
         except Exception as exc:
+            from .resources import BudgetExceeded
+            if isinstance(exc, BudgetExceeded):
+                self._request_scope_approval(job, [], job.budget_usage.approved_searches,
+                    [t.task_id for t in job.plan.tasks if t.status in {TaskStatus.PENDING,TaskStatus.READY}])
+                try:
+                    from .resources import ResourceBudget
+                    job.pending_resource_budget = ResourceBudget.model_validate({**job.request.resource_budget.model_dump(),exc.resource:exc.requested})
+                except ValueError:
+                    job.status=ResearchStatus.FAILED;job.error='research_resource_hard_limit';job.failure_category='budget'
+                    self.store.save(job);return job
+                job.pending_change.reason = str(exc)
+                self.store.save(job)
+                self.store.emit(ResearchEvent(event='resource_approval_requested',research_id=research_id,status=job.status,
+                    data={'resource':exc.resource,'requested':exc.requested}))
+                return job
             job.status = ResearchStatus.FAILED
             job.error = str(exc)
             job.failure_category = classify_failure(exc)
@@ -334,7 +395,12 @@ class ResearchApplication:
         search_tool = registry.get_tool("search_documents")
         if search_tool is None:
             raise RuntimeError("search_documents is not registered")
-        rows = await asyncio.to_thread(search_tool.search, query=task.question, top_k=task.max_searches, mode="hybrid", filters=None, min_score=0.0, trace_id=job.research_id)
+        from .resources import reserve
+        reserve(searches=1)
+        from agent.knowledge.runtime import scoped_search
+        rows = await asyncio.to_thread(scoped_search, search_tool, query=task.question, top_k=task.max_searches, mode="hybrid", filters=None)
+        if rows is None:
+            rows = await asyncio.to_thread(search_tool.search, query=task.question, top_k=task.max_searches, mode='hybrid', filters=None, min_score=0.0, trace_id=job.research_id)
         evidence_ids = []
         for row in rows:
             evidence = self.evidence_store.create(
@@ -343,7 +409,7 @@ class ResearchApplication:
                 row.get("source_url") or f"document://{row.get('doc_id', '')}",
                 row.get("chunk_text", row.get("content", "")),
                 title=row.get("title", ""),
-                metadata={"score": row.get("score", 0.0), "chunk_id": row.get("chunk_id", "")},
+                metadata={"score": row.get("score", 0.0), "chunk_id": row.get("chunk_id", ""), "source":row.get('source'), "source_regions":row.get('source_regions',[])},
             )
             evidence_ids.append(evidence.evidence_id)
             job.evidence_payloads[evidence.evidence_id] = evidence.model_dump(mode="json")
@@ -367,6 +433,8 @@ class ResearchApplication:
             try:
                 return self._write_report_with_llm(job)
             except Exception as exc:
+                from .resources import BudgetExceeded
+                if isinstance(exc, BudgetExceeded): raise
                 logger.warning("[RESEARCH_REPORT] mode=deterministic_fallback error=%s", exc.__class__.__name__)
         return self._write_report_fallback(job)
 
@@ -398,6 +466,8 @@ class ResearchApplication:
             "evidence": evidence,
             "evidence_review": job.evidence_review.model_dump(mode="json") if job.evidence_review else None,
             "continue_with_gaps": job.continue_with_gaps,
+            "section_feedback": job.section_feedback,
+            "unverified_visual_observations": job.vision_observations,
         }
         messages = [
             {"role": "system", "content": (
@@ -409,22 +479,42 @@ class ResearchApplication:
             )},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ]
+        import re
+        english = not re.search(r'[\u4e00-\u9fff]', job.plan.objective)
+        if english:
+            messages[0]['content'] = (
+                'Write a complete professional English Markdown financial research report using only the supplied evidence. '
+                'Include an executive summary, scope and methods, findings, limitations, conclusion and references. '
+                'Cite every factual claim as [Evidence evidence_id], using only supplied identifiers. '
+                'Distinguish original sources from derived tool results. Disclose missing evidence and conflicts. '
+                'Do not introduce unsupported facts. Write all headings and prose in English.'
+                ' Visual observations are unverified derived material: do not treat them as factual or numeric evidence; disclose their pending review status.'
+            )
         model = os.getenv("RESEARCH_MODEL", "").strip() or None
-        response = LLMClient(model=model, enable_thinking=False).chat(messages, max_tokens=4000, temperature=0.1)
+        response = LLMClient(model=model).chat(messages, max_tokens=8192, temperature=0.1)
         report = str(response.get("content") or "").strip()
+        job.report_attempts.append({'model':model,'max_output_tokens':8192,'content':report[:64000],
+            'reasoning_chars':len(str(response.get('reasoning_content') or ''))})
         if report.startswith("```"):
             report = "\n".join(report.splitlines()[1:-1]).strip()
-        if len(report) < 500 or "##" not in report:
+        return self._validate_report(report,english,{row['evidence_id'] for row in evidence})
+
+    @staticmethod
+    def _validate_report(report,english,allowed):
+        import re
+        if len(report) < 500 or len(re.findall(r'^#{1,6}\s+\S',report,re.M)) < 2:
             raise ValueError("llm_report_too_short")
         cited = set()
-        for marker in report.split("[证据 ")[1:]:
+        for marker in report.split("[Evidence " if english else "[证据 ")[1:]:
             cited.add(marker.split("]", 1)[0].strip())
-        allowed = {row["evidence_id"] for row in evidence}
-        if cited - allowed:
+        if cited - allowed or (allowed and not cited):
             raise ValueError("llm_report_contains_unknown_citation")
         return report
 
     def _write_report_fallback(self, job):
+        import re
+        if not re.search(r'[\u4e00-\u9fff]', job.plan.objective):
+            return self._write_english_report_fallback(job)
         evidence_rows = []
         for task in job.plan.tasks:
             for evidence_id in task.evidence_ids:
@@ -500,6 +590,31 @@ class ResearchApplication:
         if not seen:
             lines.append("- 暂无可列示的参考资料。")
         return "\n".join(lines)
+
+    def _write_english_report_fallback(self, job):
+        """Evidence extract when synthesis fails; explicitly disclose the fallback."""
+        lines=[f'# {job.plan.objective}', '', '## Executive summary', '',
+               'This is an evidence extract. Model synthesis was unavailable; no synthesized conclusion is claimed.',
+               '', '## Scope and methods', '',
+               f'Authorized sources: {", ".join(job.plan.source_scope)}. Search budget used: {job.budget_usage.consumed_searches}/{job.budget_usage.approved_searches}.',
+               '', '## Findings', '']
+        references={}
+        for task in job.plan.tasks:
+            lines.extend([f'### {task.question}', ''])
+            found=False
+            for identity in task.evidence_ids:
+                evidence=self._get_evidence(job,identity)
+                if evidence:
+                    found=True
+                    lines.extend([f'[Evidence {identity}] {" ".join(evidence.excerpt.split())}',
+                                  f'Source: {evidence.canonical_uri}', ''])
+                    references[evidence.canonical_uri]=evidence.title
+            if not found:lines.extend(['No admissible evidence was found for this task. No factual conclusion is made.', ''])
+        lines.extend(['## Limitations', '',
+                      'Excerpts are source observations rather than a synthesized analysis. Check the original date, reporting period, units and context before use.',
+                      'Evidence gaps and conflicting sources remain unresolved in this extract.', '', '## References', ''])
+        lines.extend(f'- [{title or uri}]({uri})' for uri,title in references.items())
+        return '\n'.join(lines)
 
     def list_evidence(self, job: ResearchJob) -> list[ResearchEvidence]:
         return [item for evidence_id in job.evidence_ids if (item := self._get_evidence(job, evidence_id)) is not None]
@@ -584,6 +699,11 @@ class ResearchApplication:
         raise ValueError("unsupported evidence approval decision")
 
     def _approve_final_report(self, job: ResearchJob, *, actor_user_id: str, comment: str) -> ResearchJob:
+        if any(c.get('structural_status') != 'passed' for c in job.claim_verification):
+            raise ValueError('report_claim_verification_failed')
+        for claim in job.claim_verification:
+            claim['semantic_status']='reviewed_by_approver'
+            claim['reviewer_user_id']=actor_user_id
         self._record_stage_decision(job, ApprovalStage.FINAL_REPORT, ApprovalDecision.APPROVE, actor_user_id, comment)
         job.report = job.draft_report; job.approved_report_version = job.report_version
         job.approval_stage = None; job.approval_request_id = ""; job.status = ResearchStatus.COMPLETED
@@ -591,6 +711,9 @@ class ResearchApplication:
 
     def _decide_final_report(self, job: ResearchJob, decision: ResearchApprovalDecision, actor: str) -> ResearchJob:
         if job.plan.version != decision.expected_version: raise ValueError("plan_version_conflict")
+        if os.getenv('KNOWLEDGE_RESEARCH_V5_ENABLED','false').lower()=='true':
+            if decision.expected_report_version!=job.report_version or decision.expected_approval_request_id!=job.approval_request_id:
+                raise ValueError('report_approval_version_conflict')
         if decision.decision == ApprovalDecision.APPROVE:
             return self._approve_final_report(job, actor_user_id=actor, comment=decision.comment)
         if decision.decision == ApprovalDecision.REVISE and decision.rerun_task_ids:
@@ -602,10 +725,11 @@ class ResearchApplication:
         if decision.decision == ApprovalDecision.REVISE:
             self._record_stage_decision(job, ApprovalStage.FINAL_REPORT, decision.decision, actor, decision.comment)
             job.section_feedback.update(decision.section_feedback)
-            feedback = "\n\n## 审批修改意见\n" + "\n".join(f"- {key}：{value}" for key, value in job.section_feedback.items())
-            job.draft_report = self._write_report(job) + feedback
-            job.report_version += 1
-            self._request_approval(job, ApprovalStage.FINAL_REPORT)
+            # Regeneration must go through the worker's source and budget
+            # context, exactly like initial synthesis. Never call a model here.
+            job.execution_phase = 'synthesis'
+            job.approval_stage = None; job.approval_request_id = ''
+            job.status = ResearchStatus.READY
             self.store.save(job); return job
         if decision.decision == ApprovalDecision.REJECT:
             return self.reject(job.research_id, actor_user_id=actor, expected_version=decision.expected_version, comment=decision.comment)
@@ -682,6 +806,19 @@ class ResearchApplication:
     def _approve_scope_change(self, job: ResearchJob, *, actor_user_id: str, comment: str) -> ResearchJob:
         if job.pending_change is None: raise ValueError("scope change is missing")
         before = job.plan.version
+        if job.pending_resource_budget is not None:
+            job.request.resource_budget = job.pending_resource_budget
+            job.pending_resource_budget = None
+        if job.pending_knowledge_sources:
+            from agent.knowledge.runtime import catalog
+            from agent.authz.context import current_access_context
+            catalog().validate_sources(current_access_context.get(), [s.model_dump() for s in job.pending_knowledge_sources])
+            changed = job.request.knowledge_sources != job.pending_knowledge_sources
+            job.request.knowledge_sources = job.pending_knowledge_sources
+            job.pending_knowledge_sources = []
+            if changed:
+                self._reset_tasks(job,[t.task_id for t in job.plan.tasks])
+                job.execution_phase = 'research'
         job.approved_source_scope = sorted(set(job.approved_source_scope) | set(job.pending_change.requested_sources))
         job.budget_usage.approved_searches = max(job.budget_usage.approved_searches, job.pending_change.requested_budget)
         job.approval_history.append(ResearchApprovalRecord(
@@ -723,9 +860,22 @@ class ResearchApplication:
             recovered.append(job.research_id)
         return recovered
 
+    @staticmethod
+    def _bound_plan(plan,request):
+        if not request.knowledge_sources or os.getenv('KNOWLEDGE_RESEARCH_V5_ENABLED','false').lower()!='true':return
+        if len(plan.tasks)>12 or plan.max_parallel_tasks>4 or sum(t.max_searches for t in plan.tasks)>100 or any(t.max_searches>8 for t in plan.tasks):
+            raise ValueError('research_plan_resource_ceiling')
+        for task in plan.tasks:
+            replacements={'calculate':['query_table_cells','calculate_from_evidence'],'compare_evidence':[],'generate_report':[],'web_research':[]}
+            names=[name for old in task.planned_tools for name in replacements.get(old,[old])]
+            task.planned_tools=list(dict.fromkeys([*names,'search_documents']))
+
     def _required(self, rid):
         job = self.store.get(rid)
         if not job: raise KeyError(rid)
+        if job.request.knowledge_sources and os.getenv('KNOWLEDGE_RESEARCH_V5_ENABLED','false').lower()=='true':
+            from .resources import usage
+            job.resource_usage=usage(job)
         return job
 
 

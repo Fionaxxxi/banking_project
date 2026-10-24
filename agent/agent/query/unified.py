@@ -102,7 +102,7 @@ class UnifiedQueryAnalyzer:
             "references with history and make standalone_query self-contained. "
             "Create at most four sub_queries only when decomposition improves "
             "retrieval, especially one per comparison target. Supported filter "
-            "keys are doc_id, doc_ids, space, doc_type; never infer filters. "
+            "keys are doc_id, doc_ids, space, doc_type; never infer filters or invent document IDs from source names. "
             "When clarification is required, ask one concise question and return "
             "empty sub_queries and filters."
         )

@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "Budget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_pages": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Pages",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        },
+        "max_visual_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Visual Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_pages",
+        "timeout_seconds"
+      ],
+      "title": "Budget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "knowledge.parse.request.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "document_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Document Id",
+      "type": "string"
+    },
+    "document_version_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Document Version Id",
+      "type": "string"
+    },
+    "parse_run_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Parse Run Id",
+      "type": "string"
+    },
+    "source_object_ref": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Source Object Ref",
+      "type": "string"
+    },
+    "parser_profile": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Parser Profile",
+      "type": "string"
+    },
+    "budget": {
+      "$ref": "#/$defs/Budget"
+    },
+    "trace_id": {
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "document_id",
+    "document_version_id",
+    "parse_run_id",
+    "source_object_ref",
+    "parser_profile",
+    "budget",
+    "trace_id"
+  ],
+  "title": "ParseRequest",
+  "type": "object"
+}

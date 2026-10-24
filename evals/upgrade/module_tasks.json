@@ -1,0 +1,227 @@
+[
+  {
+    "id": "ADAPT-01",
+    "module": "Chat",
+    "owner_directory": "agent/agent/schemas/chat.py",
+    "stage": "M1/M5",
+    "input": "source_selection + trusted identity",
+    "output": "AuthorizedSourceManifest and versioned citation",
+    "dependencies": "SourceRef",
+    "acceptance": "tenant/owner/mode and old request regression",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-02",
+    "module": "Evidence",
+    "owner_directory": "agent/agent/schemas/tool_execution.py",
+    "stage": "M1",
+    "input": "typed tool results",
+    "output": "EvidenceV2 and explicit legacy adapter",
+    "dependencies": "SourceRef/DependencyV1",
+    "acceptance": "unknown fields rejected; no invented lineage",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-03",
+    "module": "Upload BFF",
+    "owner_directory": "web/server/routes/api/documents/upload.post.ts",
+    "stage": "M1",
+    "input": "multipart + session",
+    "output": "202/job + idempotency metadata",
+    "dependencies": "UploadIntent",
+    "acceptance": "multipart headers and trusted identity through real session",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-04",
+    "module": "Lifecycle",
+    "owner_directory": "agent/agent/service/document_lifecycle.py",
+    "stage": "M1",
+    "input": "file bytes + authorized intent",
+    "output": "immutable version + atomic job/outbox",
+    "dependencies": "UploadIntent",
+    "acceptance": "actor-bound idempotency/conflict/concurrent activation",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-05",
+    "module": "SQL catalog",
+    "owner_directory": "deploy/postgres/002_platform.sql",
+    "stage": "M1",
+    "input": "tenant/KB/scope/source refs",
+    "output": "KB/versions/manifests/dependencies",
+    "dependencies": "SourceRef",
+    "acceptance": "dual owner/tenant SQL constraints and migration rollback",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-06",
+    "module": "Parser/Chunk",
+    "owner_directory": "data-pipeline/models/document.py",
+    "stage": "M2",
+    "input": "controlled original/parse profile",
+    "output": "three representations + regions + diagnostics",
+    "dependencies": "ParseRequest/ParseCoverage",
+    "acceptance": "no silent page loss; same enterprise/personal output",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-07",
+    "module": "Vector projection",
+    "owner_directory": "data-persistence/storage/milvus_store.py",
+    "stage": "M1/M2",
+    "input": "accepted version + manifest",
+    "output": "versioned scoped collection",
+    "dependencies": "SQL catalog",
+    "acceptance": "dimension and owner/tenant/version filters before rerank",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-08",
+    "module": "BM25",
+    "owner_directory": "toolset/retrieval/bm25_index.py",
+    "stage": "M1/M2",
+    "input": "authorized manifest",
+    "output": "scoped immutable index generation",
+    "dependencies": "SQL catalog",
+    "acceptance": "no global scan of private corpus; concurrent publication",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-09",
+    "module": "ToolRegistry",
+    "owner_directory": "toolset/tool_layer/registry.py",
+    "stage": "M1/M3/M5",
+    "input": "feature flags and request context",
+    "output": "registered tool capabilities",
+    "dependencies": "Evidence",
+    "acceptance": "duplicate-name rejection and request isolation",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-10",
+    "module": "Executor/query preparation",
+    "owner_directory": "agent/agent/tools",
+    "stage": "M1/M5",
+    "input": "approved source selection/plan",
+    "output": "bounded authorized tool calls",
+    "dependencies": "Chat/Evidence",
+    "acceptance": "scope budget and citation fields preserved at each hop",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-11",
+    "module": "Job Worker",
+    "owner_directory": "agent/agent/jobs/worker.py",
+    "stage": "M1/M4",
+    "input": "job + lease + approved source",
+    "output": "progress/cancellation/fenced commit",
+    "dependencies": "Lifecycle",
+    "acceptance": "stale worker rejected; repeated delivery no duplicate publish",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-12",
+    "module": "Deletion",
+    "owner_directory": "agent/agent/jobs/worker.py",
+    "stage": "M1/M4",
+    "input": "tombstone and dependency closure",
+    "output": "immediate denial + eventual cleanup",
+    "dependencies": "SQL catalog",
+    "acceptance": "all versions/previews/derived artifacts invalidated; no revival",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-13",
+    "module": "Research contracts",
+    "owner_directory": "agent/agent/research/schemas.py",
+    "stage": "M3/M5",
+    "input": "approved source manifest + budget",
+    "output": "frozen plan and private approval",
+    "dependencies": "Chat/Evidence",
+    "acceptance": "no department approval leaks private evidence",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-14",
+    "module": "Research reports",
+    "owner_directory": "agent/agent/research",
+    "stage": "M3/M5",
+    "input": "accepted typed evidence",
+    "output": "supported claims + checked export",
+    "dependencies": "Research contracts",
+    "acceptance": "current access and original/derived distinction on export",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-15",
+    "module": "Memory",
+    "owner_directory": "agent/agent/memory",
+    "stage": "M1/M5",
+    "input": "facts with source dependencies",
+    "output": "revision and invalidation",
+    "dependencies": "DependencyV1",
+    "acceptance": "revoked facts never enter model context",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-16",
+    "module": "History/Topic/favorites/branch",
+    "owner_directory": "web/server",
+    "stage": "M1/M5",
+    "input": "persisted source closure",
+    "output": "authorized reads/copies/shares",
+    "dependencies": "DependencyV1",
+    "acceptance": "private content cannot become public by relabeling",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-17",
+    "module": "Reader/UI",
+    "owner_directory": "web/src",
+    "stage": "M2/M5",
+    "input": "scope/version/region/quality",
+    "output": "visible source selection and original location",
+    "dependencies": "Parser/Chunk",
+    "acceptance": "browser alignment/units/unavailable and derived labels",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-18",
+    "module": "Connectors",
+    "owner_directory": "data-pipeline",
+    "stage": "M1/M4",
+    "input": "complete source sync events/permissions",
+    "output": "new versions + invalidations",
+    "dependencies": "SQL catalog",
+    "acceptance": "source permission intersection; no automatic private copy",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-19",
+    "module": "Deploy/observability/evaluation",
+    "owner_directory": "deploy",
+    "stage": "M0/M6",
+    "input": "isolated profiles + frozen cases",
+    "output": "readiness/cost/recovery reports",
+    "dependencies": "all applicable component contracts",
+    "acceptance": "blocked/skipped never counted pass; separate enterprise/personal rollout",
+    "status": "planned_not_implemented_in_M0"
+  },
+  {
+    "id": "ADAPT-20",
+    "module": "Retrieval evidence gate",
+    "owner_directory": "agent/agent/runtime/runner.py",
+    "stage": "M0 repair",
+    "input": "knowledge request with citation-required policy",
+    "output": "supported answer or explicit evidence_required",
+    "dependencies": "Evidence",
+    "acceptance": "nonempty model answer without retrieval cannot be success",
+    "status": "implemented_and_verified",
+    "evidence": [
+      "outputs/upgrade/m0-live-20261019/live-002-fixed/live_agent_baseline.json",
+      "outputs/upgrade/m0-live-20261019/fix-regression-002-junit.xml",
+      "outputs/upgrade/m0-live-20261019/fix-compat-junit.xml"
+    ]
+  }
+]

@@ -1,0 +1,1785 @@
+{
+  "ParseRequest": {
+    "$defs": {
+      "ParseBudget": {
+        "additionalProperties": false,
+        "properties": {
+          "max_pages": {
+            "default": 200,
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Max Pages",
+            "type": "integer"
+          },
+          "timeout_seconds": {
+            "default": 180,
+            "exclusiveMinimum": 0,
+            "maximum": 3600,
+            "title": "Timeout Seconds",
+            "type": "number"
+          },
+          "page_timeout_seconds": {
+            "default": 20,
+            "exclusiveMinimum": 0,
+            "maximum": 300,
+            "title": "Page Timeout Seconds",
+            "type": "number"
+          },
+          "dpi": {
+            "default": 150,
+            "maximum": 300,
+            "minimum": 72,
+            "title": "Dpi",
+            "type": "integer"
+          },
+          "max_page_pixels": {
+            "default": 12000000,
+            "minimum": 10000,
+            "title": "Max Page Pixels",
+            "type": "integer"
+          },
+          "max_total_pixels": {
+            "default": 100000000,
+            "minimum": 10000,
+            "title": "Max Total Pixels",
+            "type": "integer"
+          },
+          "max_cells": {
+            "default": 500000,
+            "maximum": 2000000,
+            "minimum": 1,
+            "title": "Max Cells",
+            "type": "integer"
+          }
+        },
+        "title": "ParseBudget",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "knowledge.parse.request.v1",
+        "default": "knowledge.parse.request.v1",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "document_id": {
+        "minLength": 1,
+        "title": "Document Id",
+        "type": "string"
+      },
+      "document_version_id": {
+        "minLength": 1,
+        "title": "Document Version Id",
+        "type": "string"
+      },
+      "parse_run_id": {
+        "minLength": 1,
+        "title": "Parse Run Id",
+        "type": "string"
+      },
+      "source_object_ref": {
+        "minLength": 1,
+        "title": "Source Object Ref",
+        "type": "string"
+      },
+      "parser_profile": {
+        "const": "financial_v2",
+        "default": "financial_v2",
+        "title": "Parser Profile",
+        "type": "string"
+      },
+      "budget": {
+        "$ref": "#/$defs/ParseBudget"
+      },
+      "trace_id": {
+        "minLength": 1,
+        "title": "Trace Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_id",
+      "document_version_id",
+      "parse_run_id",
+      "source_object_ref",
+      "trace_id"
+    ],
+    "title": "ParseRequest",
+    "type": "object"
+  },
+  "ParseResult": {
+    "$defs": {
+      "CellV2": {
+        "additionalProperties": false,
+        "properties": {
+          "cell_id": {
+            "title": "Cell Id",
+            "type": "string"
+          },
+          "row_index": {
+            "minimum": 0,
+            "title": "Row Index",
+            "type": "integer"
+          },
+          "column_index": {
+            "minimum": 0,
+            "title": "Column Index",
+            "type": "integer"
+          },
+          "row_span": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Row Span",
+            "type": "integer"
+          },
+          "column_span": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Column Span",
+            "type": "integer"
+          },
+          "raw_text": {
+            "title": "Raw Text",
+            "type": "string"
+          },
+          "normalized_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Normalized Value"
+          },
+          "value_type": {
+            "enum": [
+              "number",
+              "percent",
+              "text",
+              "empty",
+              "formula"
+            ],
+            "title": "Value Type",
+            "type": "string"
+          },
+          "normalization_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Normalization Error"
+          },
+          "row_header_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Row Header Path",
+            "type": "array"
+          },
+          "column_header_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Column Header Path",
+            "type": "array"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Region"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "original_extracted_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Original Extracted Text"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Review Id"
+          }
+        },
+        "required": [
+          "cell_id",
+          "row_index",
+          "column_index",
+          "raw_text",
+          "value_type",
+          "source_ref"
+        ],
+        "title": "CellV2",
+        "type": "object"
+      },
+      "PageIR": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "width_pt": {
+            "exclusiveMinimum": 0,
+            "title": "Width Pt",
+            "type": "number"
+          },
+          "height_pt": {
+            "exclusiveMinimum": 0,
+            "title": "Height Pt",
+            "type": "number"
+          },
+          "rotation": {
+            "title": "Rotation",
+            "type": "integer"
+          },
+          "cropbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Cropbox",
+            "type": "array"
+          },
+          "native_to_preview": {
+            "maxItems": 6,
+            "minItems": 6,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Native To Preview",
+            "type": "array"
+          },
+          "preview_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Preview Ref"
+          },
+          "preview_status": {
+            "default": "not_generated",
+            "enum": [
+              "not_generated",
+              "available"
+            ],
+            "title": "Preview Status",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "processed",
+              "needs_review",
+              "failed",
+              "budget_exceeded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text_quality": {
+            "additionalProperties": true,
+            "title": "Text Quality",
+            "type": "object"
+          },
+          "diagnostics": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Diagnostics",
+            "type": "array"
+          },
+          "image_regions": {
+            "items": {
+              "$ref": "#/$defs/Region"
+            },
+            "title": "Image Regions",
+            "type": "array"
+          },
+          "image_transform": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Image Transform"
+          }
+        },
+        "required": [
+          "page_number",
+          "width_pt",
+          "height_pt",
+          "rotation",
+          "cropbox",
+          "native_to_preview",
+          "status"
+        ],
+        "title": "PageIR",
+        "type": "object"
+      },
+      "ParsedBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "block_type": {
+            "enum": [
+              "heading",
+              "paragraph",
+              "list",
+              "table",
+              "key_value",
+              "figure"
+            ],
+            "title": "Block Type",
+            "type": "string"
+          },
+          "display_text": {
+            "title": "Display Text",
+            "type": "string"
+          },
+          "index_text": {
+            "title": "Index Text",
+            "type": "string"
+          },
+          "reading_order": {
+            "minimum": 0,
+            "title": "Reading Order",
+            "type": "integer"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/$defs/Region"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "location_status": {
+            "enum": [
+              "available",
+              "native_anchor",
+              "unavailable"
+            ],
+            "title": "Location Status",
+            "type": "string"
+          },
+          "native_anchor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Anchor"
+          },
+          "extraction_method": {
+            "enum": [
+              "native",
+              "ocr"
+            ],
+            "title": "Extraction Method",
+            "type": "string"
+          },
+          "table_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Table Id"
+          }
+        },
+        "required": [
+          "block_id",
+          "block_type",
+          "display_text",
+          "index_text",
+          "reading_order",
+          "location_status",
+          "extraction_method"
+        ],
+        "title": "ParsedBlock",
+        "type": "object"
+      },
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "native_bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Bbox"
+          },
+          "native_unit": {
+            "const": "pt",
+            "default": "pt",
+            "title": "Native Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "bbox"
+        ],
+        "title": "Region",
+        "type": "object"
+      },
+      "TableArtifact": {
+        "additionalProperties": false,
+        "properties": {
+          "table_id": {
+            "title": "Table Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "parser_name": {
+            "title": "Parser Name",
+            "type": "string"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/$defs/CellV2"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "row_count": {
+            "minimum": 0,
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "column_count": {
+            "minimum": 0,
+            "title": "Column Count",
+            "type": "integer"
+          },
+          "header_row_count": {
+            "minimum": 0,
+            "title": "Header Row Count",
+            "type": "integer"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Caption"
+          },
+          "footnotes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Footnotes",
+            "type": "array"
+          },
+          "units": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Units",
+            "type": "array"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/$defs/Region"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "financial_metadata": {
+            "additionalProperties": true,
+            "title": "Financial Metadata",
+            "type": "object"
+          },
+          "quality_evidence": {
+            "additionalProperties": true,
+            "title": "Quality Evidence",
+            "type": "object"
+          },
+          "acceptance": {
+            "enum": [
+              "accepted",
+              "review",
+              "rejected"
+            ],
+            "title": "Acceptance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table_id",
+          "document_version_id",
+          "parser_name",
+          "cells",
+          "row_count",
+          "column_count",
+          "header_row_count",
+          "quality_evidence",
+          "acceptance"
+        ],
+        "title": "TableArtifact",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "knowledge.document.v2",
+        "default": "knowledge.document.v2",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "document_id": {
+        "title": "Document Id",
+        "type": "string"
+      },
+      "document_version_id": {
+        "title": "Document Version Id",
+        "type": "string"
+      },
+      "parse_run_id": {
+        "title": "Parse Run Id",
+        "type": "string"
+      },
+      "content_hash": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Content Hash",
+        "type": "string"
+      },
+      "parser_fingerprint": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Parser Fingerprint",
+        "type": "string"
+      },
+      "config_fingerprint": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Config Fingerprint",
+        "type": "string"
+      },
+      "pages": {
+        "items": {
+          "$ref": "#/$defs/PageIR"
+        },
+        "title": "Pages",
+        "type": "array"
+      },
+      "blocks": {
+        "items": {
+          "$ref": "#/$defs/ParsedBlock"
+        },
+        "title": "Blocks",
+        "type": "array"
+      },
+      "tables": {
+        "items": {
+          "$ref": "#/$defs/TableArtifact"
+        },
+        "title": "Tables",
+        "type": "array"
+      },
+      "table_continuations": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "title": "Table Continuations",
+        "type": "array"
+      },
+      "figures": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "title": "Figures",
+        "type": "array"
+      },
+      "total_pages": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Total Pages"
+      },
+      "processed_pages": {
+        "items": {
+          "type": "integer"
+        },
+        "title": "Processed Pages",
+        "type": "array"
+      },
+      "failed_pages": {
+        "items": {
+          "type": "integer"
+        },
+        "title": "Failed Pages",
+        "type": "array"
+      },
+      "coverage_status": {
+        "enum": [
+          "complete",
+          "partial",
+          "not_paginated"
+        ],
+        "title": "Coverage Status",
+        "type": "string"
+      },
+      "acceptance": {
+        "enum": [
+          "accepted",
+          "needs_review",
+          "failed"
+        ],
+        "title": "Acceptance",
+        "type": "string"
+      },
+      "diagnostics": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "title": "Diagnostics",
+        "type": "array"
+      },
+      "elapsed_ms": {
+        "minimum": 0,
+        "title": "Elapsed Ms",
+        "type": "number"
+      }
+    },
+    "required": [
+      "document_id",
+      "document_version_id",
+      "parse_run_id",
+      "content_hash",
+      "parser_fingerprint",
+      "config_fingerprint",
+      "coverage_status",
+      "acceptance",
+      "elapsed_ms"
+    ],
+    "title": "ParseResult",
+    "type": "object"
+  },
+  "PageIR": {
+    "$defs": {
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "native_bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Bbox"
+          },
+          "native_unit": {
+            "const": "pt",
+            "default": "pt",
+            "title": "Native Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "bbox"
+        ],
+        "title": "Region",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "page_number": {
+        "minimum": 1,
+        "title": "Page Number",
+        "type": "integer"
+      },
+      "width_pt": {
+        "exclusiveMinimum": 0,
+        "title": "Width Pt",
+        "type": "number"
+      },
+      "height_pt": {
+        "exclusiveMinimum": 0,
+        "title": "Height Pt",
+        "type": "number"
+      },
+      "rotation": {
+        "title": "Rotation",
+        "type": "integer"
+      },
+      "cropbox": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "title": "Cropbox",
+        "type": "array"
+      },
+      "native_to_preview": {
+        "maxItems": 6,
+        "minItems": 6,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "title": "Native To Preview",
+        "type": "array"
+      },
+      "preview_ref": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Preview Ref"
+      },
+      "preview_status": {
+        "default": "not_generated",
+        "enum": [
+          "not_generated",
+          "available"
+        ],
+        "title": "Preview Status",
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "processed",
+          "needs_review",
+          "failed",
+          "budget_exceeded"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
+      "text_quality": {
+        "additionalProperties": true,
+        "title": "Text Quality",
+        "type": "object"
+      },
+      "diagnostics": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "title": "Diagnostics",
+        "type": "array"
+      },
+      "image_regions": {
+        "items": {
+          "$ref": "#/$defs/Region"
+        },
+        "title": "Image Regions",
+        "type": "array"
+      },
+      "image_transform": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Image Transform"
+      }
+    },
+    "required": [
+      "page_number",
+      "width_pt",
+      "height_pt",
+      "rotation",
+      "cropbox",
+      "native_to_preview",
+      "status"
+    ],
+    "title": "PageIR",
+    "type": "object"
+  },
+  "Region": {
+    "additionalProperties": false,
+    "properties": {
+      "page_number": {
+        "minimum": 1,
+        "title": "Page Number",
+        "type": "integer"
+      },
+      "bbox": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "title": "Bbox",
+        "type": "array"
+      },
+      "native_bbox": {
+        "anyOf": [
+          {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Native Bbox"
+      },
+      "native_unit": {
+        "const": "pt",
+        "default": "pt",
+        "title": "Native Unit",
+        "type": "string"
+      }
+    },
+    "required": [
+      "page_number",
+      "bbox"
+    ],
+    "title": "Region",
+    "type": "object"
+  },
+  "ParsedBlock": {
+    "$defs": {
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "native_bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Bbox"
+          },
+          "native_unit": {
+            "const": "pt",
+            "default": "pt",
+            "title": "Native Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "bbox"
+        ],
+        "title": "Region",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "block_id": {
+        "title": "Block Id",
+        "type": "string"
+      },
+      "block_type": {
+        "enum": [
+          "heading",
+          "paragraph",
+          "list",
+          "table",
+          "key_value",
+          "figure"
+        ],
+        "title": "Block Type",
+        "type": "string"
+      },
+      "display_text": {
+        "title": "Display Text",
+        "type": "string"
+      },
+      "index_text": {
+        "title": "Index Text",
+        "type": "string"
+      },
+      "reading_order": {
+        "minimum": 0,
+        "title": "Reading Order",
+        "type": "integer"
+      },
+      "section_path": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Section Path",
+        "type": "array"
+      },
+      "regions": {
+        "items": {
+          "$ref": "#/$defs/Region"
+        },
+        "title": "Regions",
+        "type": "array"
+      },
+      "location_status": {
+        "enum": [
+          "available",
+          "native_anchor",
+          "unavailable"
+        ],
+        "title": "Location Status",
+        "type": "string"
+      },
+      "native_anchor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Native Anchor"
+      },
+      "extraction_method": {
+        "enum": [
+          "native",
+          "ocr"
+        ],
+        "title": "Extraction Method",
+        "type": "string"
+      },
+      "table_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Table Id"
+      }
+    },
+    "required": [
+      "block_id",
+      "block_type",
+      "display_text",
+      "index_text",
+      "reading_order",
+      "location_status",
+      "extraction_method"
+    ],
+    "title": "ParsedBlock",
+    "type": "object"
+  },
+  "CellV2": {
+    "$defs": {
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "native_bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Bbox"
+          },
+          "native_unit": {
+            "const": "pt",
+            "default": "pt",
+            "title": "Native Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "bbox"
+        ],
+        "title": "Region",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "cell_id": {
+        "title": "Cell Id",
+        "type": "string"
+      },
+      "row_index": {
+        "minimum": 0,
+        "title": "Row Index",
+        "type": "integer"
+      },
+      "column_index": {
+        "minimum": 0,
+        "title": "Column Index",
+        "type": "integer"
+      },
+      "row_span": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Row Span",
+        "type": "integer"
+      },
+      "column_span": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Column Span",
+        "type": "integer"
+      },
+      "raw_text": {
+        "title": "Raw Text",
+        "type": "string"
+      },
+      "normalized_value": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Normalized Value"
+      },
+      "value_type": {
+        "enum": [
+          "number",
+          "percent",
+          "text",
+          "empty",
+          "formula"
+        ],
+        "title": "Value Type",
+        "type": "string"
+      },
+      "normalization_error": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Normalization Error"
+      },
+      "row_header_path": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Row Header Path",
+        "type": "array"
+      },
+      "column_header_path": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Column Header Path",
+        "type": "array"
+      },
+      "region": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Region"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "source_ref": {
+        "title": "Source Ref",
+        "type": "string"
+      },
+      "original_extracted_text": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Original Extracted Text"
+      },
+      "review_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Review Id"
+      }
+    },
+    "required": [
+      "cell_id",
+      "row_index",
+      "column_index",
+      "raw_text",
+      "value_type",
+      "source_ref"
+    ],
+    "title": "CellV2",
+    "type": "object"
+  },
+  "TableArtifact": {
+    "$defs": {
+      "CellV2": {
+        "additionalProperties": false,
+        "properties": {
+          "cell_id": {
+            "title": "Cell Id",
+            "type": "string"
+          },
+          "row_index": {
+            "minimum": 0,
+            "title": "Row Index",
+            "type": "integer"
+          },
+          "column_index": {
+            "minimum": 0,
+            "title": "Column Index",
+            "type": "integer"
+          },
+          "row_span": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Row Span",
+            "type": "integer"
+          },
+          "column_span": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Column Span",
+            "type": "integer"
+          },
+          "raw_text": {
+            "title": "Raw Text",
+            "type": "string"
+          },
+          "normalized_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Normalized Value"
+          },
+          "value_type": {
+            "enum": [
+              "number",
+              "percent",
+              "text",
+              "empty",
+              "formula"
+            ],
+            "title": "Value Type",
+            "type": "string"
+          },
+          "normalization_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Normalization Error"
+          },
+          "row_header_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Row Header Path",
+            "type": "array"
+          },
+          "column_header_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Column Header Path",
+            "type": "array"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Region"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source_ref": {
+            "title": "Source Ref",
+            "type": "string"
+          },
+          "original_extracted_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Original Extracted Text"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Review Id"
+          }
+        },
+        "required": [
+          "cell_id",
+          "row_index",
+          "column_index",
+          "raw_text",
+          "value_type",
+          "source_ref"
+        ],
+        "title": "CellV2",
+        "type": "object"
+      },
+      "Region": {
+        "additionalProperties": false,
+        "properties": {
+          "page_number": {
+            "minimum": 1,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "native_bbox": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Native Bbox"
+          },
+          "native_unit": {
+            "const": "pt",
+            "default": "pt",
+            "title": "Native Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "bbox"
+        ],
+        "title": "Region",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "table_id": {
+        "title": "Table Id",
+        "type": "string"
+      },
+      "document_version_id": {
+        "title": "Document Version Id",
+        "type": "string"
+      },
+      "parser_name": {
+        "title": "Parser Name",
+        "type": "string"
+      },
+      "cells": {
+        "items": {
+          "$ref": "#/$defs/CellV2"
+        },
+        "title": "Cells",
+        "type": "array"
+      },
+      "row_count": {
+        "minimum": 0,
+        "title": "Row Count",
+        "type": "integer"
+      },
+      "column_count": {
+        "minimum": 0,
+        "title": "Column Count",
+        "type": "integer"
+      },
+      "header_row_count": {
+        "minimum": 0,
+        "title": "Header Row Count",
+        "type": "integer"
+      },
+      "caption": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Caption"
+      },
+      "footnotes": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Footnotes",
+        "type": "array"
+      },
+      "units": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Units",
+        "type": "array"
+      },
+      "regions": {
+        "items": {
+          "$ref": "#/$defs/Region"
+        },
+        "title": "Regions",
+        "type": "array"
+      },
+      "financial_metadata": {
+        "additionalProperties": true,
+        "title": "Financial Metadata",
+        "type": "object"
+      },
+      "quality_evidence": {
+        "additionalProperties": true,
+        "title": "Quality Evidence",
+        "type": "object"
+      },
+      "acceptance": {
+        "enum": [
+          "accepted",
+          "review",
+          "rejected"
+        ],
+        "title": "Acceptance",
+        "type": "string"
+      }
+    },
+    "required": [
+      "table_id",
+      "document_version_id",
+      "parser_name",
+      "cells",
+      "row_count",
+      "column_count",
+      "header_row_count",
+      "quality_evidence",
+      "acceptance"
+    ],
+    "title": "TableArtifact",
+    "type": "object"
+  }
+}

@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any, Optional
 
 from agent.answer import AnswerCompletenessChecker
@@ -184,9 +185,20 @@ class Agent:
         start_time = self.audit_service.start_timer()
         metrics_token = start_llm_metrics()
         trace_id = self.trace_service.start_trace()
+        private_request = request.source_selection is not None and request.source_selection.mode != 'enterprise_only'
 
         try:
-            response = self._chat_internal(request, trace_id, query_plan=query_plan)
+            from agent.knowledge.runtime import request_scope,record_response
+            with request_scope(request):
+                from agent.knowledge import memory_v5
+                from agent.knowledge.runtime import catalog
+                from agent.authz.context import current_access_context
+                epoch = memory_v5.session(catalog(),current_access_context.get(),request.session_id)[0]['epoch'] if memory_v5.enabled() and request.session_id else None
+                response = self._chat_internal(request, trace_id, query_plan=query_plan)
+                if epoch is not None and memory_v5.session(catalog(),current_access_context.get(),request.session_id)[0]['epoch'] != epoch:
+                    from fastapi import HTTPException
+                    raise HTTPException(409,'conversation_changed_during_generation')
+                record_response(response,request.session_id)
             latency_ms = self.audit_service.stop_timer(start_time)
             response.performance_metrics["agent_total_ms"] = round(latency_ms, 2)
             self.audit_service.record(
@@ -197,13 +209,22 @@ class Agent:
                 latency_ms=latency_ms,
                 session_id=request.session_id,
             )
+            from agent.knowledge import memory_v5
+            if memory_v5.enabled() and response.status=='success':
+                try:
+                    from agent.knowledge.runtime import catalog
+                    from agent.authz.context import current_access_context
+                    memory_v5.after_turn(catalog(),current_access_context.get(),request.session_id)
+                except Exception:
+                    # No legacy fallback: absent/failed memory stays quarantined.
+                    pass
             return response
         except Exception as exc:
             latency_ms = self.audit_service.stop_timer(start_time)
             self.audit_service.record(
                 trace_id=trace_id,
-                query=request.query,
-                answer=f"Error: {exc}",
+                query='[private query omitted]' if private_request else request.query,
+                answer='[private error omitted]' if private_request else f"Error: {exc}",
                 status=StatusCode.AGENT_LIMIT_REACHED,
                 latency_ms=latency_ms,
                 session_id=request.session_id,
@@ -299,6 +320,7 @@ class Agent:
             **orchestration.performance_metrics,
             "llm_total_ms": run_result.llm_metrics.get("total_ms", 0.0),
             "llm_by_stage": run_result.llm_metrics.get("by_stage", {}),
+            "llm_provider_usage": run_result.llm_metrics.get("provider_usage", {}),
             "tools_used": [record.tool_name for record in run_result.tool_calls],
             "tool_execution": [
                 {
@@ -445,6 +467,8 @@ class Agent:
         query: str,
         response: ChatResponse,
     ) -> None:
+        from agent.knowledge.runtime import record_response
+        record_response(response,session_id)
         if (
             not settings.MEMORY_ENABLED
             or not session_id
@@ -456,7 +480,8 @@ class Agent:
         assistant_content = response.answer or response.message
         if not assistant_content:
             return
-        if hasattr(self.memory, "save_turn"):
+        from agent.knowledge.runtime import current_manifest
+        if hasattr(self.memory, "save_turn") and current_manifest.get() is None:
             self.memory.save_turn(session_id, query, assistant_content)
         else:
             self.memory.add_message(session_id, "user", query)
@@ -523,6 +548,8 @@ class Agent:
             return response
 
         status, message, stage = self._error_mapping(run_result)
+        if run_result.stop_reason == StopReason.NO_RELEVANT_CONTEXT and not re.search(r"[\u4e00-\u9fff]", query):
+            message = "The accessible sources did not provide enough reliable evidence to answer. Please narrow the question or upload the relevant report."
         return self._error_response(
             trace_id=trace_id,
             query=query,
@@ -619,6 +646,11 @@ class Agent:
                     chunk_text=str(item.get("chunk_text", item.get("content", ""))),
                     title=str(item.get("title", "")),
                     source_url=item.get("source_url") or "",
+                    page_start=item.get("page_start"),
+                    page_end=item.get("page_end"),
+                    cell_range=item.get("cell_range", ""),
+                    table_id=item.get("table_id", ""),
+                    source_regions=item.get('source_regions',[]),location_status=item.get('location_status','unavailable'),
                     score=float(item["score"]),
                 )
             except (KeyError, TypeError, ValueError):
@@ -692,6 +724,14 @@ class Agent:
         """Return persisted audit records (not ConversationMemory messages)."""
         from agent.authz.context import current_access_context
         context = current_access_context.get()
-        return self.audit_service.store.get_records(
+        records = self.audit_service.store.get_records(
             limit, tenant_id=context.tenant_id, user_id=context.user_id
         )
+        from agent.knowledge.runtime import enabled,catalog
+        if enabled():
+            visible=[]
+            for row in records:
+                try:catalog().validate_artifact(context,row['trace_id']);visible.append(row)
+                except Exception:visible.append({**row,'assistant_answer':'','status':'source_unverified'})
+            return visible
+        return records

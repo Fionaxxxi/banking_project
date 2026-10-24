@@ -8,6 +8,7 @@ import ResearchPlanPanel from './research/ResearchPlanPanel.vue'
 import ResearchEvidencePanel from './research/ResearchEvidencePanel.vue'
 import ResearchReportPanel from './research/ResearchReportPanel.vue'
 import ResearchTimeline from './research/ResearchTimeline.vue'
+import ResearchBudgetProposal from './research/ResearchBudgetProposal.vue'
 
 interface ResearchTask {
   task_id: string
@@ -76,7 +77,8 @@ const statusText = computed(() => (new Map<string, string>(Object.entries({
 
 async function refresh() {
   if (!researchId.value) return
-  state.value = await $fetch(`/api/research/${encodeURIComponent(researchId.value)}/approval`)
+  try { state.value = await $fetch(`/api/research/${encodeURIComponent(researchId.value)}/approval`) }
+  catch { state.value={research_id:researchId.value,status:'failed',error:'来源已变化或不再可访问，请重新检查研究范围。'};draft.value=null;return }
   window.dispatchEvent(new CustomEvent('agent-trace-update', { detail: { mode: 'deep_research', ...state.value } }))
   if (state.value.plan && (!draft.value || draft.value.version !== state.value.plan.version)) {
     draft.value = clonePlan(state.value.plan)
@@ -99,6 +101,8 @@ async function decide(decision: 'approve' | 'revise' | 'replan' | 'reject' | 'co
       body: {
         decision,
         expected_version: draft.value.version,
+        expected_report_version: state.value.report_version,
+        expected_approval_request_id: state.value.approval_request_id,
         comment: comment.value,
         ...(decision === 'replan' ? { replan_query: draft.value.objective } : {}),
         excluded_evidence_ids: excludedEvidenceIds.value,
@@ -141,8 +145,9 @@ function exportUrl(format: 'markdown' | 'docx' | 'pdf') {
   return `/api/research/${encodeURIComponent(researchId.value)}/export?format=${format}`
 }
 
-onMounted(() => refresh().catch(() => undefined))
-onBeforeUnmount(() => { if (pollTimer) clearTimeout(pollTimer) })
+const refreshOnFocus=()=>refresh().catch(()=>undefined)
+onMounted(() => {refreshOnFocus();window.addEventListener('focus',refreshOnFocus)})
+onBeforeUnmount(() => { if (pollTimer) clearTimeout(pollTimer);window.removeEventListener('focus',refreshOnFocus) })
 </script>
 
 <template>
@@ -178,6 +183,18 @@ onBeforeUnmount(() => { if (pollTimer) clearTimeout(pollTimer) })
         :execution-phase="state.execution_phase"
       />
       <section class="min-w-0 space-y-5">
+      <details v-if="state.resource_budget" class="mb-4 border-b border-default pb-4">
+        <summary class="cursor-pointer font-medium">资源预算与来源范围</summary>
+        <p class="mt-3 text-sm text-muted">预算按调用前的上限预留，失败调用也计入；这些数字不代表服务商账单。</p>
+        <dl class="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+          <div v-for="(label,key) in {searches:'检索次数',ocr_pages:'OCR 页数',vision_calls:'视觉调用',image_pixels:'图像像素',input_tokens:'输入 Token 预留上限',output_tokens:'输出 Token 上限'}" :key="key"><dt class="text-muted">{{ label }}</dt><dd>{{ state.resource_usage?.used?.[key] || 0 }} / {{ state.resource_budget[key] }}<span v-if="state.pending_resource_budget && state.pending_resource_budget[key]!==state.resource_budget[key]"> → 待批准 {{ state.pending_resource_budget[key] }}</span></dd></div>
+        </dl>
+        <p v-if="state.authorization_reason==='private_owner_only'" class="mt-3 text-sm">包含私人资料，仅本人可审批；不可公开或加入共享话题。</p>
+        <p v-if="state.pending_knowledge_sources?.length" class="mt-2 text-sm">新的来源范围共 {{ state.pending_knowledge_sources.length }} 个版本，批准后生效。</p>
+        <ResearchBudgetProposal v-if="awaitingApproval && !planApproval && canApprove" :key="state.approval_request_id" :state="state" @updated="refresh" />
+      </details>
+      <details v-if="state.claim_verification?.length" class="mb-4 border-b border-default pb-4"><summary class="cursor-pointer font-medium">报告主张核验</summary><p class="mt-2 text-sm text-muted">结构与数值校验不等于语义正确。批准报告前请逐条对照原文。</p><ul class="mt-3 space-y-3"><li v-for="(c,i) in state.claim_verification" :key="i" class="text-sm"><p class="break-words">{{ c.claim }}</p><p class="text-muted">结构：{{ c.structural_status }} · 语义：{{ c.semantic_status }} · {{ c.evidence_ids.join(', ') }}</p></li></ul></details>
+      <details v-if="state.vision_observations?.length" class="mb-4 border-b border-default pb-4"><summary class="cursor-pointer font-medium">视觉观察 · 待复核</summary><p class="mt-2 text-sm text-muted">视觉解释属于派生观察，不能作为数值结论或原文证据。</p><article v-for="v in state.vision_observations" :key="v.analysis_id" class="mt-3 text-sm"><p class="break-words">{{ v.observation?.interpretation || '尚未获得可读取的视觉观察。' }}</p><RouterLink v-for="s in v.sources || []" :key="s.document_version_id" :to="{path:'/source-viewer',query:{document:s.document_id,version:s.document_version_id}}" class="mr-3 text-primary underline">查看原文区域</RouterLink></article></details>
       <ResearchPlanPanel
         v-if="planApproval || (!evidenceApproval && !finalReportApproval && !scopeApproval)"
         v-model="draft"

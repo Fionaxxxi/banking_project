@@ -1,0 +1,17 @@
+{
+  "user_authorized_model": "qwen3.7-max-preview",
+  "previous_model": "qwen-max",
+  "vision_model": "qwen3-vl-plus",
+  "retained_quality_attempts": 19,
+  "explicit_failed_request_ids": [
+    "EN-030",
+    "EN-032",
+    "EN-033"
+  ],
+  "reason": "qwen-max HTTP403 AllocationQuota.FreeTierOnly",
+  "quality": "Resume failed and remaining requests only; retain original responses and model labels.",
+  "performance": "Freeze 24 serial samples each for M3 and accepted M2 source using identical new text model before first new-model performance measurement; relative p95<=1.15, global p95<=51907.03. Historical qwen-max absolute threshold remains reported but is not a same-model comparison.",
+  "frozen_before_new_model_measurement": true,
+  "required_thinking": true,
+  "thinking_parameter_repair": "Provider HTTP400 explicitly restricts enable_thinking to True; rejected attempts retained, no answer accepted from those attempts."
+}

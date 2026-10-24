@@ -45,7 +45,7 @@ def _components(
     planner = Mock()
     planner.enrich.return_value = QueryEnrichment(
         sub_queries=["What is the leave policy for interns?"],
-        filters={"doc_type": "policy"},
+        filters={"doc_type": "pdf"},
         reason="focused retrieval",
     )
     return classifier, clarifier, rewriter, planner
@@ -70,7 +70,7 @@ def test_analyze_combines_internal_results_into_query_plan() -> None:
     assert plan.is_follow_up is True
     assert plan.needs_clarification is False
     assert plan.sub_queries == ["What is the leave policy for interns?"]
-    assert plan.filters == {"doc_type": "policy", "space_key": "HR"}
+    assert plan.filters == {"doc_type": "pdf", "space_key": "HR"}
     planner.enrich.assert_called_once_with(
         "What is the leave policy for interns?",
         QueryIntent.KNOWLEDGE_QA,

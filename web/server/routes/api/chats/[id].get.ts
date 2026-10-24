@@ -3,6 +3,7 @@ import { getValidatedRouterParams } from 'nitro/h3'
 import { useUserSession } from '../../../utils/session'
 import { useDrizzle } from '../../../utils/drizzle'
 import { z } from 'zod'
+import { verifyMessageSources } from '../../../utils/sourceProof'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -25,14 +26,14 @@ export default defineHandler(async (event) => {
   }
 
   const userId = session.data.user?.id || session.id!
-  // In local unauthenticated environment, allow opening all local chats smoothly
-  const isOwner = chat.userId === userId || !session.data.user
+  const isOwner = chat.userId === userId
 
   if (chat.visibility === 'private' && !isOwner) {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
   }
+  await verifyMessageSources(event, chat.messages, false, !isOwner)
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { userId: _, ...rest } = chat
-  return { ...rest, isOwner: true }
+  return { ...rest, isOwner }
 })

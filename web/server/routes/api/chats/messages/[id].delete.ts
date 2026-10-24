@@ -3,6 +3,7 @@ import { getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
 import { z } from 'zod'
 import { useUserSession } from '../../../../utils/session'
 import { useDrizzle, tables, eq, and, asc, inArray } from '../../../../utils/drizzle'
+import { createAgentHeaders,getAgentBaseUrl } from '../../../../utils/agentClient'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -46,11 +47,11 @@ export default defineHandler(async (event) => {
 
   const startIndex = type === 'edit' ? targetIndex + 1 : targetIndex
   const idsToDelete = allMessages.slice(startIndex).map(m => m.id)
+  const invalidated=await fetch(`${getAgentBaseUrl()}/api/chat/memory/${encodeURIComponent(id)}`,{method:'DELETE',headers:await createAgentHeaders(event)})
+  if(!invalidated.ok)throw new HTTPError({statusCode:503,statusMessage:'会话记忆失效处理失败，请重试'})
 
   if (idsToDelete.length > 0) {
     await db.delete(tables.messages).where(inArray(tables.messages.id, idsToDelete))
-    // Clear Agent in-memory history so regenerate/edit rebuilds clean context
-    fetch(`http://127.0.0.1:8000/api/chat/memory/${id}`, { method: 'DELETE' }).catch(() => {})
   }
 
   return { success: true }

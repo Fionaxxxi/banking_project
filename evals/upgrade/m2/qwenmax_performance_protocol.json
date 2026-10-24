@@ -1,0 +1,13 @@
+{
+  "frozen_before_measurement": true,
+  "model": "qwen-max",
+  "candidate_run": "en_m2_performance_qwenmax",
+  "control_run": "en_m2_control_qwenmax_m1",
+  "control_source": "immutable accepted M1 archive mounted into existing Agent",
+  "requests": 24,
+  "relative_p95_max": 1.15,
+  "global_p95_ms_max": 51907.03,
+  "original_qwen37_cap_retained_ms": 31158.3645,
+  "performance_concurrency": 1,
+  "quality_history_retained": true
+}

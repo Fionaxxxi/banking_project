@@ -83,7 +83,8 @@ export default defineHandler(async (event) => {
   const customTitle = isPlaceholderTitle(topic.title) ? undefined : topic.title
 
   // Invoke Data Persistence Summarizer Infrastructure Service
-  const res = await requestTopicSummarizerFromPersistence(id, discussionText, customTitle, existingInfo)
+  const sourceArtifactIds = topic.chats.flatMap(chat=>chat.messages).filter(message=>message.role==='assistant').flatMap(message=>(message.parts as any[] || []).filter(part=>part.type==='data-source-proof').map(part=>part.data.artifact_id))
+  const res = await requestTopicSummarizerFromPersistence(id, discussionText, customTitle, existingInfo, sourceArtifactIds)
 
   const diskData = loadTopicFromDisk(id)
   const finalTitle = res?.title || diskData?.topicInfo?.title || topic.title

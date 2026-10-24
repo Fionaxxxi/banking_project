@@ -1,0 +1,45 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "default": "enterprise_only",
+      "enum": [
+        "enterprise_only",
+        "personal_only",
+        "attachment_only",
+        "mixed"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "enterprise_knowledge_base_ids": {
+      "items": {
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "title": "Enterprise Knowledge Base Ids",
+      "type": "array"
+    },
+    "personal_knowledge_base_ids": {
+      "items": {
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "title": "Personal Knowledge Base Ids",
+      "type": "array"
+    },
+    "attachment_ids": {
+      "items": {
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "title": "Attachment Ids",
+      "type": "array"
+    }
+  },
+  "title": "SourceSelection",
+  "type": "object"
+}

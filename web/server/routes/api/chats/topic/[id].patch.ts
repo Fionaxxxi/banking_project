@@ -3,6 +3,7 @@ import { getValidatedRouterParams, readValidatedBody } from 'nitro/h3'
 import { useUserSession } from '../../../../utils/session'
 import { useDrizzle, tables, eq, and } from '../../../../utils/drizzle'
 import { z } from 'zod'
+import { verifyMessageSources } from '../../../../utils/sourceProof'
 
 export default defineHandler(async (event) => {
   const session = await useUserSession(event)
@@ -24,6 +25,11 @@ export default defineHandler(async (event) => {
 
   if (!chat) {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
+  }
+  if (chat.userId !== userId) throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
+  if (topicId) {
+    const messages = await db.query.messages.findMany({ where: eq(tables.messages.chatId, id) })
+    await verifyMessageSources(event, messages, true)
   }
 
   // Verify topic exists if topicId is provided

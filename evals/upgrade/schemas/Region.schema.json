@@ -1,0 +1,25 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "page_number": {
+      "minimum": 1,
+      "title": "Page Number",
+      "type": "integer"
+    },
+    "bbox": {
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "title": "Bbox",
+      "type": "array"
+    }
+  },
+  "required": [
+    "page_number",
+    "bbox"
+  ],
+  "title": "Region",
+  "type": "object"
+}

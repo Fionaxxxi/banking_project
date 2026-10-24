@@ -5,6 +5,7 @@ import { useUserSession } from '../../../utils/session'
 import { useDrizzle, tables, eq } from '../../../utils/drizzle'
 import { requestTopicSummarizerFromPersistence } from '../../../utils/soul'
 import { syncTopicToDisk, loadTopicFromDisk } from '../../../utils/topicStorage'
+import { verifyMessageSources } from '../../../utils/sourceProof'
 
 export default defineHandler(async (event) => {
   const { chatId: inputChatId, title: customTitle } = await readValidatedBody(event, z.object({
@@ -35,6 +36,8 @@ export default defineHandler(async (event) => {
   if (!chat) {
     throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
   }
+  if (chat.userId !== userId) throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
+  await verifyMessageSources(event, chat.messages || [], true)
 
   // If chat already has a topic, return existing topic
   if (chat.topicId) {
@@ -121,7 +124,8 @@ export default defineHandler(async (event) => {
   await db.update(tables.chats).set({ topicId: topic.id }).where(eq(tables.chats.id, chat.id))
 
   // Trigger Data Persistence Layer Infrastructure Summarizer Service asynchronously in background
-  requestTopicSummarizerFromPersistence(topicId, discussionText, cleanCustomTitle).then(async (result) => {
+  const sourceArtifactIds = (chat.messages || []).filter((message:any)=>message.role==='assistant').flatMap((message:any)=>(message.parts || []).filter((part:any)=>part.type==='data-source-proof').map((part:any)=>part.data.artifact_id))
+  requestTopicSummarizerFromPersistence(topicId, discussionText, cleanCustomTitle, undefined, sourceArtifactIds).then(async (result) => {
     const diskData = loadTopicFromDisk(topicId)
     const finalTitle = cleanTitlePrefix(result?.title || diskData?.topicInfo?.title) || initialTitle
     const finalSoul = result?.soulContent || diskData?.soulContent || `# Topic Cognition: ${finalTitle}`

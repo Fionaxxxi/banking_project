@@ -1,0 +1,30 @@
+const fs=require('fs');
+const {chromium}=require('C:/Users/Fiona/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const out='outputs/upgrade/m1-browser-v2';fs.mkdirSync(out,{recursive:true});
+const checks=[];let browser;let kb;let alice;
+function record(name,ok,details={}){checks.push({name,passed:ok,details});fs.writeFileSync(out+'/observations.json',JSON.stringify({checks},null,2));if(!ok)throw new Error(name+': '+JSON.stringify(details));console.log(name,'pass');}
+(async()=>{
+ browser=await chromium.launch({channel:'msedge',headless:true});alice=await browser.newContext({viewport:{width:1440,height:1000}});const bob=await browser.newContext();const page=await alice.newPage();const other=await bob.newPage();
+ await page.goto('http://localhost:3000/personal-library');await other.goto('http://localhost:3000/personal-library');
+ const csrf=async context=>({'x-csrf-token':(await context.cookies()).find(c=>c.name==='csrf-token').value});
+ await page.getByPlaceholder('例如：金融研究资料').fill('M1 Meridian acceptance');
+ const created=page.waitForResponse(r=>r.url().endsWith('/api/knowledge/libraries')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'新建知识库'}).click();let response=await created;const lib=await response.json();kb=lib.knowledge_base_id;record('ui-create-personal-library',response.status()===201&&!!kb,{status:response.status(),body:lib});
+ const upload=page.waitForResponse(r=>r.url().endsWith(`/libraries/${kb}/documents`)&&r.request().method()==='POST');
+ await page.getByLabel('上传文件',{exact:true}).setInputFiles({name:'meridian.md',mimeType:'text/markdown',buffer:Buffer.from('# Meridian Bank\n\nMeridian Bank reported net income of USD 731 million in 2025. Its liquidity coverage ratio was 142 percent.\n')});
+ response=await upload;const doc=await response.json();record('ui-upload-accepted',response.status()===202&&!!doc.job_id,{status:response.status()});
+ await page.getByText('文件已可用于问答。',{exact:true}).waitFor({timeout:180000});record('ui-index-completion',await page.getByText('当前版本 1',{exact:true}).isVisible());
+ response=await other.request.get(`http://localhost:3000/api/knowledge/documents/${doc.document_id}`);record('bff-other-session-denied',response.status()===404,{status:response.status()});
+ await page.getByPlaceholder('Ask a question in English…').fill('What was Meridian Bank net income in 2025? Answer in English with its complete USD unit.');
+ const asked=page.waitForResponse(r=>r.url().endsWith('/api/knowledge/chat')&&r.request().method()==='POST',{timeout:180000});await page.getByRole('button',{name:'提问',exact:true}).click();response=await asked;const answer=await response.json();fs.writeFileSync(out+'/personal-answer.json',JSON.stringify(answer,null,2));
+ record('personal-real-model-answer',response.ok()&&answer.status==='success'&&/731/.test(answer.answer)&&/USD|\$|U.S. dollar/i.test(answer.answer)&&/million/i.test(answer.answer),{status:response.status(),answer:answer.answer});
+ record('citation-v2-source',answer.citations.length>0&&answer.citations.every(c=>c.schema_version==='knowledge.evidence.v2'&&c.source.document_id===doc.document_id&&c.source.source_scope==='personal'&&c.source.version===1&&c.evidence_id&&c.dependency.sources.length>0));
+ await page.getByRole('button',{name:'重命名',exact:true}).click();await page.getByText('新名称',{exact:true}).locator('input').fill('M1 Meridian reviewed');const renamed=page.waitForResponse(response=>response.url().endsWith('/api/knowledge/libraries/'+kb)&&response.request().method()==='PATCH');await page.getByRole('button',{name:'保存名称',exact:true}).click();record('ui-library-rename',(await renamed).ok());
+ await page.getByRole('region',{name:'问答结果'}).waitFor();await page.screenshot({path:out+'/desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:out+'/mobile.png',fullPage:true});record('mobile-no-horizontal-overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const source=answer.citations[0].source_url;response=await page.request.get(new URL(source,'http://localhost:3000').href);record('original-bytes',response.ok()&&(await response.text()).includes('731'));
+ await page.getByRole('button',{name:'版本',exact:true}).click();await page.getByRole('region',{name:'版本记录'}).waitFor();record('ui-version-history',await page.getByText('版本 1 · 当前可用',{exact:true}).isVisible());
+ response=await page.request.post('http://localhost:3000/api/knowledge/artifacts/check',{headers:await csrf(alice),data:{artifact_ids:[answer.trace_id],share:true}});record('bff-private-sharing-blocked',response.status()===403,{status:response.status()});
+ await page.getByRole('button',{name:'删除',exact:true}).click();await page.getByText('文件已停止使用，原件与索引正在清理。',{exact:true}).waitFor();record('ui-delete-clears-answer',await page.getByRole('region',{name:'问答结果'}).count()===0);
+ response=await page.request.post('http://localhost:3000/api/knowledge/artifacts/check',{headers:await csrf(alice),data:{artifact_ids:[answer.trace_id]}});record('bff-delete-revokes-answer',response.status()===404,{status:response.status()});
+ page.once('dialog',dialog=>dialog.accept());const deleted=page.waitForResponse(response=>response.url().endsWith('/api/knowledge/libraries/'+kb)&&response.request().method()==='DELETE');await page.getByRole('button',{name:'删除知识库',exact:true}).click();record('ui-library-delete',(await deleted).status()===202);
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(kb&&alice){const token=(await alice.cookies()).find(c=>c.name==='csrf-token')?.value;await alice.request.delete('http://localhost:3000/api/knowledge/libraries/'+kb,{headers:{'x-csrf-token':token}}).catch(()=>{});}if(browser)await browser.close();});

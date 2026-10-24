@@ -1,4 +1,8 @@
 import math
+import hashlib
+import json
+from pathlib import Path
+from threading import Lock
 import re
 from typing import Any, Dict, List, Optional
 
@@ -13,10 +17,11 @@ class CrossEncoderReranker:
     def __init__(
         self,
         model_id: str = DEFAULT_RERANK_MODEL,
-        revision: str = DEFAULT_RERANK_REVISION,
+        revision: Optional[str] = DEFAULT_RERANK_REVISION,
         max_length: int = 512,
         batch_size: int = 32,
         device: str = "cpu",
+        asset_manifest: Optional[str] = None,
     ) -> None:
         self.model_id = model_id
         self.revision = revision
@@ -24,19 +29,35 @@ class CrossEncoderReranker:
         self.batch_size = batch_size
         self.device = device
         self._model: Optional[Any] = None
+        self.asset_manifest = asset_manifest
+        self._load_lock = Lock()
 
     @property
     def model(self) -> Any:
-        if self._model is None:
-            from sentence_transformers import CrossEncoder
-
-            self._model = CrossEncoder(
-                self.model_id,
-                revision=self.revision,
-                max_length=self.max_length,
-                device=self.device,
-            )
+        with self._load_lock:
+            if self._model is None:
+                from sentence_transformers import CrossEncoder
+                if self.asset_manifest:
+                    root = Path(self.model_id).resolve()
+                    manifest = json.loads(Path(self.asset_manifest).read_text(encoding="utf-8"))
+                    if not manifest.get("files"):
+                        raise ValueError("reranker asset manifest is empty")
+                    for name, expected in manifest["files"].items():
+                        path = (root / name).resolve()
+                        if root not in path.parents or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                            raise ValueError("reranker asset hash mismatch")
+                self._model = CrossEncoder(
+                    self.model_id, revision=self.revision,
+                    max_length=self.max_length, device=self.device,
+                )
         return self._model
+
+    def warmup(self) -> None:
+        """Verify pinned assets and initialize inference before serving traffic."""
+        self.model.predict(
+            [("startup readiness", "Local reranker readiness check.")],
+            batch_size=1, show_progress_bar=False, convert_to_numpy=True,
+        )
 
     def rerank(
         self,
@@ -50,7 +71,11 @@ class CrossEncoderReranker:
 
         limit = min(max(int(top_n), 1), len(candidates))
         prefix = candidates[:limit]
-        pairs = [(query, str(item.get("chunk_text", ""))) for item in prefix]
+        # Source identity and period are often present only on a report's cover.
+        # Give every passage its real title so repeated boilerplate does not win
+        # merely because it repeats the issuer and filing year within its body.
+        pairs = [(query, ("Source: " + str(item["title"]).replace("_", " ") + "\n" if item.get("title") else "")
+                  + str(item.get("chunk_text", ""))) for item in prefix]
         raw_scores = self.model.predict(
             pairs,
             batch_size=self.batch_size,

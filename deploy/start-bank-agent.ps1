@@ -1,8 +1,35 @@
+param([ValidateSet('M2', 'M3', 'M4', 'M5', 'M6')][string]$Stage = 'M6')
 $ErrorActionPreference = "Stop"
 
 $projectRoot = "D:\bank_agent"
 $composeFile = Join-Path $projectRoot "deploy\docker-compose.production.yml"
 $vectorComposeFile = Join-Path $projectRoot "data-persistence\docker-compose.yml"
+$financeComposeFile = Join-Path $projectRoot "deploy\docker-compose.finance-en.yml"
+if (-not (Test-Path -LiteralPath $financeComposeFile)) {
+    $financeComposeFile = Join-Path $projectRoot "deploy\docker-compose.finance-zh.yml"
+}
+$businessComposeArguments = @("-f", $composeFile)
+if (Test-Path -LiteralPath $financeComposeFile) {
+    $businessComposeArguments += @("-f", $financeComposeFile)
+}
+$parseComposeFile = Join-Path $projectRoot 'deploy\docker-compose.m2.yml'
+if (Test-Path -LiteralPath $parseComposeFile) {
+    $businessComposeArguments += @('-f', $parseComposeFile)
+}
+if ($Stage -in @('M3','M4','M5','M6')) {
+    $multimodalComposeFile = Join-Path $projectRoot 'deploy\docker-compose.m3.yml'
+    if (-not (Test-Path -LiteralPath $multimodalComposeFile)) { throw 'M3 Compose override is missing.' }
+    $businessComposeArguments += @('-f', $multimodalComposeFile)
+}
+if ($Stage -in @('M4','M5','M6')) {
+    $businessComposeArguments += @('-f', (Join-Path $projectRoot 'deploy\docker-compose.m4.yml'))
+}
+if ($Stage -in @('M5','M6')) {
+    $businessComposeArguments += @('-f', (Join-Path $projectRoot 'deploy\docker-compose.m5.yml'))
+}
+if ($Stage -eq 'M6') {
+    $businessComposeArguments += @('-f', (Join-Path $projectRoot 'deploy\docker-compose.m6.yml'))
+}
 $frontendUrl = "http://localhost:3000"
 $readyUrl = "http://localhost:8000/ready"
 
@@ -21,7 +48,7 @@ try {
         throw "Milvus Compose failed. Make sure Docker Desktop is running."
     }
 
-    docker compose -f $composeFile up -d --no-build
+    docker compose @businessComposeArguments up -d --no-build
     if ($LASTEXITCODE -ne 0) {
         throw "Docker Compose failed. Make sure Docker Desktop is running."
     }
@@ -46,7 +73,7 @@ try {
     } while ((Get-Date) -lt $deadline)
 
     Write-Host "The Agent did not become ready within 3 minutes. Recent logs:" -ForegroundColor Red
-    docker compose -f $composeFile logs --tail=100 agent
+    docker compose @businessComposeArguments logs --tail=100 agent
     Read-Host "Press Enter to exit"
     exit 1
 }

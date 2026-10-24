@@ -1,0 +1,16 @@
+{
+  "schema_version": "knowledge.human_review.v1",
+  "decision": "pending",
+  "reviewer": null,
+  "reviewed_at": null,
+  "source_manifest_sha256": null,
+  "fixtures_manifest_sha256": null,
+  "checks": {
+    "financial_raw_values_units_periods": "pending",
+    "citation_support_and_original_location": "pending",
+    "browser_upload_and_identity": "pending",
+    "private_owner_tenant_denials": "pending",
+    "research_approval_and_no_premature_execution": "pending"
+  },
+  "notes": "Must be completed by a human after inspecting the frozen artifacts; agent cannot self-approve."
+}

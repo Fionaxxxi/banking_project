@@ -1,0 +1,130 @@
+[
+  {
+    "id": "fixture-mm-native-pdf",
+    "path": "fixtures/multimodal/native.pdf",
+    "sha256": "822d856e287280c246af37b8be481ea6c47aae76f9901d84190d4369f858c577",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "pages": 2,
+      "native_text": true,
+      "period": "2025",
+      "raw_value": "1,234",
+      "unit": "CNY 10,000",
+      "normalized_value": 1234,
+      "base_currency_value": 12340000
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  },
+  {
+    "id": "fixture-mm-scan-pdf",
+    "path": "fixtures/multimodal/scan.pdf",
+    "sha256": "43be2842ebce2fb19df556a781bb34fe45d03fa45736c7910130977da205681b",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "pages": 2,
+      "native_text": false,
+      "requires_ocr": true,
+      "quality_status": "pending_real_ocr"
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  },
+  {
+    "id": "fixture-mm-rotated-pdf",
+    "path": "fixtures/multimodal/rotated.pdf",
+    "sha256": "6193c607eb06066d56b4ade85585bcae6226b872adbae0402ec0fc2307d1ee69",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "pages": 2,
+      "page_one_rotation": 90,
+      "location_status": "pending_coordinate_adapter"
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  },
+  {
+    "id": "fixture-mm-table-png",
+    "path": "fixtures/multimodal/table.png",
+    "sha256": "ed75503cd0697348740cb2ec98b86e4f07cd2a8667c662dbd8ad86464869cab3",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "width": 900,
+      "height": 1200,
+      "requires_ocr": true
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  },
+  {
+    "id": "fixture-mm-encrypted-pdf",
+    "path": "fixtures/multimodal/encrypted.pdf",
+    "sha256": "d4de1c2095c3d49616770dcbb3c593c5c805cff4874dc861081dd2a7ea3376f1",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "error_code": "encrypted_document",
+      "password": "synthetic-test-only"
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  },
+  {
+    "id": "fixture-mm-corrupt-pdf",
+    "path": "fixtures/multimodal/corrupt.pdf",
+    "sha256": "ec57c28580ab1bdd9e6fcb5bb3537fa65b0efa51395047dbed5551b6c13a1154",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "error_code": "corrupt_document"
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  },
+  {
+    "id": "fixture-mm-table-csv",
+    "path": "fixtures/multimodal/table.csv",
+    "sha256": "c9f6116c21a427a4e37e444c1f05cd1ad539d05c3a17414b359597d0b96a059e",
+    "provenance": "synthetic authored for repository; no external or private material",
+    "license": "repository-internal synthetic evaluation; do not infer external dataset license",
+    "tenant_id": "T1",
+    "source_scope": "enterprise",
+    "knowledge_base_id": "E",
+    "owner_user_id": null,
+    "label_status": "machine_authored_pending_human_review",
+    "expected": {
+      "raw_value": "1,234",
+      "period": "2025",
+      "unit": "CNY 10000"
+    },
+    "allowed_uncertainty": "OCR and coordinate quality require real backend measurement"
+  }
+]

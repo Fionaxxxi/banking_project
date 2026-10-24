@@ -13,6 +13,7 @@ import { logger } from '../../../utils/logger'
 import { recordAiCall } from '../../../utils/metrics'
 import { syncTopicToDisk, ensureTopicDir } from '../../../utils/topicStorage'
 import { createAgentHeaders, getAgentBaseUrl } from '../../../utils/agentClient'
+import { verifyMessageSources } from '../../../utils/sourceProof'
 
 
 
@@ -27,6 +28,7 @@ export default defineHandler(async (event) => {
     model: z.string().optional(),
     mode: z.enum(['chat', 'deep_research']).optional(),
     retrieval_mode: z.enum(['hybrid', 'vector', 'bm25']).optional(),
+    source_selection: z.object({ mode: z.enum(['enterprise_only', 'personal_only', 'attachment_only', 'mixed']), enterprise_knowledge_base_ids: z.array(z.string()).optional(), personal_knowledge_base_ids: z.array(z.string()).optional(), attachment_ids: z.array(z.string()).optional() }).strict().optional(),
     messages: z.array(z.custom<UIMessage>())
   }).parse)
 
@@ -46,7 +48,16 @@ export default defineHandler(async (event) => {
   }
 
 
+  if (chat.userId !== (session.data.user?.id || session.id!)) {
+    throw new HTTPError({ statusCode: 404, statusMessage: 'Chat not found' })
+  }
+
   const lastMessage = messages[messages.length - 1]
+  if (lastMessage?.role !== 'user') throw new HTTPError({ statusCode: 400, statusMessage: 'A user message is required' })
+  await verifyMessageSources(event, chat.messages)
+  const hasPrivateHistory = chat.messages.some(message => message.role === 'assistant' && (message.parts as any[])?.some(part => part.type === 'data-source-proof' && part.data?.sources?.some((source: any) => source.source_scope !== 'enterprise')))
+  if (hasPrivateHistory && !body.source_selection) throw new HTTPError({ statusCode: 409, statusMessage: '请明确选择这次使用的私人来源，不能自动切换到企业库' })
+  if (body.source_selection && body.source_selection.mode !== 'enterprise_only' && (chat.topicId || chat.visibility === 'public')) throw new HTTPError({ statusCode: 409, statusMessage: '个人资料需在私人问答或研究中使用' })
   const queryText = lastMessage?.content || (lastMessage as any)?.parts?.[0]?.text || ''
 
   // Detect if chat needs title (first message turn or placeholder title)
@@ -54,6 +65,15 @@ export default defineHandler(async (event) => {
   const needsTitle = messageCount <= 1 || !chat.title || chat.title === '' || chat.title === 'New Chat' || chat.title === 'Untitled' || chat.title === '新对话' || chat.title.endsWith('...')
 
   if (lastMessage?.role === 'user' && messages.length > 1) {
+    const existing = await db.query.messages.findFirst({ where: eq(tables.messages.id, lastMessage.id) })
+    if (existing && (existing.chatId !== id || existing.role !== 'user')) throw new HTTPError({ statusCode: 404, statusMessage: 'Message not found' })
+    if (existing && JSON.stringify(existing.parts) !== JSON.stringify(lastMessage.parts)) {
+      const invalidated = await fetch(`${getAgentBaseUrl()}/api/chat/memory/${encodeURIComponent(id)}`, { method: 'DELETE', headers: await createAgentHeaders(event) })
+      if (!invalidated.ok) throw new HTTPError({ statusCode: 503, statusMessage: '会话记忆失效处理失败，请重试' })
+      const ordered = [...chat.messages].sort((a,b) => Number(a.createdAt)-Number(b.createdAt))
+      const position = ordered.findIndex(message => message.id === existing.id)
+      for (const message of ordered.slice(position+1)) await db.delete(tables.messages).where(eq(tables.messages.id,message.id))
+    }
     await db.insert(tables.messages).values({
       id: lastMessage.id,
       chatId: id as string,
@@ -64,6 +84,7 @@ export default defineHandler(async (event) => {
 
   const abortController = new AbortController()
   event.runtime?.node?.req?.on('close', () => abortController.abort())
+  let trustedAnswer = false
   const assistantMessageId = `assistant-${randomUUID()}`
 
   const stream = createUIMessageStream({
@@ -80,7 +101,6 @@ export default defineHandler(async (event) => {
       writer.write({ type: 'start', messageId: assistantMessageId })
       let requestSucceeded = false
       try {
-        console.log("[DEBUG queryText]", queryText)
 
         // Fetch Topic Space context if chat is linked to a topic
         let topicInfo: any = null
@@ -112,7 +132,7 @@ export default defineHandler(async (event) => {
           writer.write({ type: 'data-agent-stage', data: { stage: 'understanding', detail: '正在拆解研究目标并规划依赖、工具与证据标准。' } })
           const created = await fetch(`${agentBase}/api/research/jobs`, {
             method: 'POST', headers: agentHeaders,
-            body: JSON.stringify({ query: queryText, source_scope: ['local'], require_approval: true, require_evidence_approval: true, require_report_approval: true }),
+            body: JSON.stringify({ query: queryText, source_selection: body.source_selection, source_scope: ['local'], require_approval: true, require_evidence_approval: true, require_report_approval: true }),
             signal: abortController.signal
           })
           if (!created.ok) throw new Error(`Failed to create research job: ${created.statusText}`)
@@ -129,6 +149,8 @@ export default defineHandler(async (event) => {
             }
           })
           agentData = {
+            trace_id: job.research_id,
+            source_manifest: { sources: job.request?.knowledge_sources || [] },
             status: 'clarification_required',
             answer: '研究计划已生成。请检查研究目标、子任务、知识来源和搜索预算，批准后才会开始检索。',
             message: `research_id=${job.research_id}; awaiting plan approval`,
@@ -143,13 +165,13 @@ export default defineHandler(async (event) => {
           headers: agentHeaders,
           body: JSON.stringify({
             query: queryText,
+            source_selection: body.source_selection,
             mode: body.mode || 'chat',
             session_id: id,
             top_k: 5,
             retrieval_mode: body.retrieval_mode || "hybrid",
             topic_id: chat.topicId || undefined,
             weight_mode: topicInfo?.weightMode || "auto",
-            soul_content: topicInfo?.soulContent || undefined,
             topic_doc_ids: topicDocIds,
             topic_titles: topicTitles,
             consecutive_no_new_docs_count: topicInfo?.consecutiveNoNewDocsCount || 0,
@@ -164,6 +186,13 @@ export default defineHandler(async (event) => {
         }
 
         recordAiCall(Date.now() - aiCallStart)
+        if (agentData.source_manifest?.sources?.length) {
+          const check = await fetch(`${agentBase}/api/knowledge/artifacts/check`, { method: 'POST', headers: agentHeaders, body: JSON.stringify({ artifact_ids: [agentData.trace_id] }) })
+          if (!check.ok) throw new Error('来源已变化，回答未发布')
+          writer.write({ type: 'data-source-proof', data: { artifact_id: agentData.trace_id, sources: agentData.source_manifest.sources } })
+        }
+
+        trustedAnswer = !!agentData.source_manifest?.sources?.length && ['success', 'clarification_required'].includes(agentData.status)
 
         if (agentData.chat_title) {
           await db.update(tables.chats).set({ title: agentData.chat_title }).where(eq(tables.chats.id, id as string))
@@ -301,7 +330,15 @@ export default defineHandler(async (event) => {
             title: cit.title || cit.doc_id || `Document ${i + 1}`,
             source_url: cit.source_url || `https://local-document/${cit.doc_id}`,
             chunk_text: cit.snippet || '',
+            page_start: cit.page_start ?? null,
+            page_end: cit.page_end ?? null,
+            table_id: cit.table_id || '',
+            cell_range: cit.cell_range || '',
+            source_regions: cit.source_regions || [], location_status: cit.location_status || 'unavailable',
             score: cit.score ?? null,
+            source: cit.source ?? null,
+            dependency: cit.dependency ?? null,
+            evidence_id: cit.evidence_id ?? null,
           }))
         })
 
@@ -315,6 +352,10 @@ export default defineHandler(async (event) => {
 
         const chunkSize = 24
         for (let i = 0; i < processedAnswer.length; i += chunkSize) {
+          if (agentData.source_manifest?.sources?.length) {
+            const current = await fetch(`${agentBase}/api/knowledge/artifacts/check`, { method: 'POST', headers: agentHeaders, body: JSON.stringify({ artifact_ids: [agentData.trace_id] }) })
+            if (!current.ok) throw new Error('Source access changed during response')
+          }
           const chunk = processedAnswer.slice(i, i + chunkSize)
           writer.write({
             type: 'text-delta',
@@ -354,7 +395,10 @@ export default defineHandler(async (event) => {
     },
     onFinish: async ({ messages }) => {
       try {
-        await db.insert(tables.messages).values(messages.map(message => ({
+        if (!trustedAnswer) return
+        const generated = messages.filter(message => message.id === assistantMessageId && message.role === 'assistant')
+        await verifyMessageSources(event, generated)
+        await db.insert(tables.messages).values(messages.filter(message => message.id === assistantMessageId || (message.id === lastMessage.id && message.role === 'user')).map(message => ({
           id: message.id,
           chatId: chat.id,
           role: message.role as 'user' | 'assistant',

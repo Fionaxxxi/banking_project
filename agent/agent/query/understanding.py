@@ -89,8 +89,7 @@ class QueryUnderstanding:
         if self.unified_enabled:
             try:
                 unified = self.unified_analyzer.analyze(query, readonly_history)
-                unified_filters = deepcopy(unified.filters)
-                unified_filters.update(plan_filters)
+                unified_filters = self._merge_semantic_filters(unified.filters, plan_filters)
                 return QueryPlan(
                     original_query=query,
                     standalone_query=unified.standalone_query,
@@ -125,8 +124,7 @@ class QueryUnderstanding:
                 intent.intent,
             )
             sub_queries = enrichment.sub_queries
-            semantic_filters = enrichment.filters
-            semantic_filters.update(plan_filters)
+            semantic_filters = self._merge_semantic_filters(enrichment.filters, plan_filters)
             plan_filters = semantic_filters
 
         return QueryPlan(
@@ -219,8 +217,7 @@ class QueryUnderstanding:
         intent_hints: dict[str, QueryIntent] = {}
         try:
             prepared = self.query_preparation.prepare(query, history, intent.intent)
-            semantic_filters = deepcopy(prepared.filters)
-            semantic_filters.update(plan_filters)
+            semantic_filters = self._merge_semantic_filters(prepared.filters, plan_filters)
             standalone_query = prepared.standalone_query
             sub_queries = prepared.sub_queries
             intent_hints = {
@@ -240,7 +237,21 @@ class QueryUnderstanding:
                 intent.intent,
             )
             sub_queries = enrichment.sub_queries
-            semantic_filters = enrichment.filters
-            semantic_filters.update(plan_filters)
+            semantic_filters = self._merge_semantic_filters(enrichment.filters, plan_filters)
             plan_filters = semantic_filters
         return standalone_query, sub_queries, plan_filters, intent_hints
+
+    @staticmethod
+    def _merge_semantic_filters(generated: dict[str, Any], requested: dict[str, Any]) -> dict[str, Any]:
+        # Resource scope comes from trusted request selection, never an LLM's
+        # guess at a company, topic, tenant or filename. Source names are resolved
+        # against the real catalogue by Toolset, then intersected with current ACL.
+        # A generated physical file format is the only unambiguous type hint;
+        # labels such as "Form 10-K" or "financial_data_pack" are not storage types.
+        merged = {}
+        physical_format = str(generated.get("doc_type", "")).strip().lower().lstrip(".")
+        if physical_format in {"pdf", "docx", "xlsx", "md", "csv", "txt"}:
+            merged["doc_type"] = physical_format
+        merged.update(deepcopy(requested))
+        return merged
+

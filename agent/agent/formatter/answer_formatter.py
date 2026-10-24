@@ -50,6 +50,9 @@ class AnswerFormatter:
                 chunk_id=result.chunk_id,
                 score=result.score,
                 snippet=result.chunk_text,
+                page_start=result.page_start, page_end=result.page_end,
+                cell_range=result.cell_range, table_id=result.table_id,
+                source_regions=result.source_regions,location_status=result.location_status,
             )
             for index, result in enumerate(selected_results, start=1)
         ]
@@ -64,6 +67,13 @@ class AnswerFormatter:
     def _normalize_answer_references(self, answer: str, citations_count: int) -> str:
         if not answer:
             return answer
+        # Some models emit grouped references. Canonicalize only groups whose
+        # members all identify actual evidence; leave numeric data untouched.
+        def expand_group(match):
+            ids=[int(value.strip()) for value in match.group(1).split(',')]
+            if not all(1<=value<=citations_count for value in ids):return match.group(0)
+            return ''.join(f'[{value}]' for value in dict.fromkeys(ids))
+        answer=re.sub(r'\[(\d{1,3}(?:\s*,\s*\d{1,3})+)\]',expand_group,answer)
         if citations_count == 0:
             return REFERENCE_PATTERN.sub("", answer).strip()
 

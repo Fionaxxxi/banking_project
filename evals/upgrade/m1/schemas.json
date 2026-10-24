@@ -1,0 +1,1716 @@
+{
+  "SourceSelection": {
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "default": "enterprise_only",
+        "enum": [
+          "enterprise_only",
+          "personal_only",
+          "attachment_only",
+          "mixed"
+        ],
+        "title": "Mode",
+        "type": "string"
+      },
+      "enterprise_knowledge_base_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Enterprise Knowledge Base Ids",
+        "type": "array"
+      },
+      "personal_knowledge_base_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Personal Knowledge Base Ids",
+        "type": "array"
+      },
+      "attachment_ids": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Attachment Ids",
+        "type": "array"
+      }
+    },
+    "title": "SourceSelection",
+    "type": "object"
+  },
+  "SourceRef": {
+    "additionalProperties": false,
+    "properties": {
+      "tenant_id": {
+        "title": "Tenant Id",
+        "type": "string"
+      },
+      "knowledge_base_id": {
+        "title": "Knowledge Base Id",
+        "type": "string"
+      },
+      "source_scope": {
+        "enum": [
+          "enterprise",
+          "personal",
+          "attachment"
+        ],
+        "title": "Source Scope",
+        "type": "string"
+      },
+      "owner_user_id": {
+        "title": "Owner User Id",
+        "type": "string"
+      },
+      "document_id": {
+        "title": "Document Id",
+        "type": "string"
+      },
+      "document_version_id": {
+        "title": "Document Version Id",
+        "type": "string"
+      },
+      "content_hash": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Content Hash",
+        "type": "string"
+      },
+      "projection_hash": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Projection Hash",
+        "type": "string"
+      },
+      "parse_run_id": {
+        "title": "Parse Run Id",
+        "type": "string"
+      },
+      "manifest_id": {
+        "title": "Manifest Id",
+        "type": "string"
+      },
+      "version": {
+        "minimum": 1,
+        "title": "Version",
+        "type": "integer"
+      },
+      "expires_at_ms": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Expires At Ms"
+      },
+      "attachment_context_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Attachment Context Id"
+      }
+    },
+    "required": [
+      "tenant_id",
+      "knowledge_base_id",
+      "source_scope",
+      "owner_user_id",
+      "document_id",
+      "document_version_id",
+      "content_hash",
+      "projection_hash",
+      "parse_run_id",
+      "manifest_id",
+      "version"
+    ],
+    "title": "SourceRef",
+    "type": "object"
+  },
+  "Dependency": {
+    "$defs": {
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "knowledge.dependency.v1",
+        "default": "knowledge.dependency.v1",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "artifact_id": {
+        "title": "Artifact Id",
+        "type": "string"
+      },
+      "sources": {
+        "items": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "minItems": 1,
+        "title": "Sources",
+        "type": "array"
+      }
+    },
+    "required": [
+      "artifact_id",
+      "sources"
+    ],
+    "title": "Dependency",
+    "type": "object"
+  },
+  "AuthorizedManifest": {
+    "$defs": {
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "knowledge.authorized_manifest.v1",
+        "default": "knowledge.authorized_manifest.v1",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "manifest_id": {
+        "minLength": 1,
+        "title": "Manifest Id",
+        "type": "string"
+      },
+      "actor_user_id": {
+        "minLength": 1,
+        "title": "Actor User Id",
+        "type": "string"
+      },
+      "tenant_id": {
+        "minLength": 1,
+        "title": "Tenant Id",
+        "type": "string"
+      },
+      "sources": {
+        "items": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "title": "Sources",
+        "type": "array"
+      },
+      "expires_at_ms": {
+        "minimum": 1,
+        "title": "Expires At Ms",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "manifest_id",
+      "actor_user_id",
+      "tenant_id",
+      "sources",
+      "expires_at_ms"
+    ],
+    "title": "AuthorizedManifest",
+    "type": "object"
+  },
+  "ChatRequest": {
+    "$defs": {
+      "SourceSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "default": "enterprise_only",
+            "enum": [
+              "enterprise_only",
+              "personal_only",
+              "attachment_only",
+              "mixed"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "enterprise_knowledge_base_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Enterprise Knowledge Base Ids",
+            "type": "array"
+          },
+          "personal_knowledge_base_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Personal Knowledge Base Ids",
+            "type": "array"
+          },
+          "attachment_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachment Ids",
+            "type": "array"
+          }
+        },
+        "title": "SourceSelection",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "source_selection": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SourceSelection"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "query": {
+        "title": "Query",
+        "type": "string"
+      },
+      "mode": {
+        "default": "chat",
+        "enum": [
+          "chat",
+          "deep_research"
+        ],
+        "title": "Mode",
+        "type": "string"
+      },
+      "session_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Session Id"
+      },
+      "top_k": {
+        "default": 5,
+        "maximum": 20,
+        "minimum": 1,
+        "title": "Top K",
+        "type": "integer"
+      },
+      "filters": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Filters"
+      },
+      "stream": {
+        "default": false,
+        "title": "Stream",
+        "type": "boolean"
+      },
+      "retrieval_mode": {
+        "default": "hybrid",
+        "enum": [
+          "vector",
+          "bm25",
+          "hybrid"
+        ],
+        "title": "Retrieval Mode",
+        "type": "string"
+      },
+      "topic_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Topic Id"
+      },
+      "weight_mode": {
+        "anyOf": [
+          {
+            "enum": [
+              "deeper",
+              "auto",
+              "wider"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": "auto",
+        "title": "Weight Mode"
+      },
+      "topic_doc_ids": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Topic Doc Ids"
+      },
+      "topic_titles": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Topic Titles"
+      },
+      "consecutive_no_new_docs_count": {
+        "default": 0,
+        "title": "Consecutive No New Docs Count",
+        "type": "integer"
+      },
+      "is_first_message": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Is First Message"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "title": "ChatRequest",
+    "type": "object"
+  },
+  "ChatResponse": {
+    "$defs": {
+      "AuthorizedManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "knowledge.authorized_manifest.v1",
+            "default": "knowledge.authorized_manifest.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "manifest_id": {
+            "minLength": 1,
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "minLength": 1,
+            "title": "Actor User Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "minLength": 1,
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "expires_at_ms": {
+            "minimum": 1,
+            "title": "Expires At Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "manifest_id",
+          "actor_user_id",
+          "tenant_id",
+          "sources",
+          "expires_at_ms"
+        ],
+        "title": "AuthorizedManifest",
+        "type": "object"
+      },
+      "Citation": {
+        "properties": {
+          "schema_version": {
+            "default": "knowledge.evidence.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Evidence Id"
+          },
+          "dependency": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Dependency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "citation_id": {
+            "title": "Citation Id",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Url"
+          },
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Score"
+          },
+          "snippet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Snippet"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page Start"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page End"
+          },
+          "cell_range": {
+            "default": "",
+            "title": "Cell Range",
+            "type": "string"
+          },
+          "table_id": {
+            "default": "",
+            "title": "Table Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "citation_id",
+          "title",
+          "doc_id",
+          "chunk_id"
+        ],
+        "title": "Citation",
+        "type": "object"
+      },
+      "Dependency": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "knowledge.dependency.v1",
+            "default": "knowledge.dependency.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "sources"
+        ],
+        "title": "Dependency",
+        "type": "object"
+      },
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      }
+    },
+    "properties": {
+      "source_manifest": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/AuthorizedManifest"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "trace_id": {
+        "title": "Trace Id",
+        "type": "string"
+      },
+      "status": {
+        "title": "Status",
+        "type": "string"
+      },
+      "answer": {
+        "title": "Answer",
+        "type": "string"
+      },
+      "message": {
+        "title": "Message",
+        "type": "string"
+      },
+      "citations": {
+        "items": {
+          "$ref": "#/$defs/Citation"
+        },
+        "title": "Citations",
+        "type": "array"
+      },
+      "chat_title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Chat Title"
+      },
+      "retrieval_metrics": {
+        "additionalProperties": true,
+        "title": "Retrieval Metrics",
+        "type": "object"
+      },
+      "performance_metrics": {
+        "additionalProperties": true,
+        "title": "Performance Metrics",
+        "type": "object"
+      }
+    },
+    "required": [
+      "trace_id",
+      "status",
+      "answer",
+      "message",
+      "citations"
+    ],
+    "title": "ChatResponse",
+    "type": "object"
+  },
+  "CitationV2": {
+    "$defs": {
+      "Dependency": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "knowledge.dependency.v1",
+            "default": "knowledge.dependency.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "sources"
+        ],
+        "title": "Dependency",
+        "type": "object"
+      },
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "schema_version": {
+        "const": "knowledge.evidence.v2",
+        "default": "knowledge.evidence.v2",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "source": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "evidence_id": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Evidence Id",
+        "type": "string"
+      },
+      "dependency": {
+        "$ref": "#/$defs/Dependency"
+      },
+      "citation_id": {
+        "title": "Citation Id",
+        "type": "integer"
+      },
+      "title": {
+        "title": "Title",
+        "type": "string"
+      },
+      "source_url": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Source Url"
+      },
+      "doc_id": {
+        "title": "Doc Id",
+        "type": "string"
+      },
+      "chunk_id": {
+        "title": "Chunk Id",
+        "type": "string"
+      },
+      "score": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Score"
+      },
+      "snippet": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Snippet"
+      },
+      "page_start": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page Start"
+      },
+      "page_end": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page End"
+      },
+      "cell_range": {
+        "default": "",
+        "title": "Cell Range",
+        "type": "string"
+      },
+      "table_id": {
+        "default": "",
+        "title": "Table Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "source",
+      "evidence_id",
+      "dependency",
+      "citation_id",
+      "title",
+      "doc_id",
+      "chunk_id"
+    ],
+    "title": "CitationV2",
+    "type": "object"
+  },
+  "EvidenceV2": {
+    "$defs": {
+      "Dependency": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "knowledge.dependency.v1",
+            "default": "knowledge.dependency.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "sources"
+        ],
+        "title": "Dependency",
+        "type": "object"
+      },
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "doc_id": {
+        "title": "Doc Id",
+        "type": "string"
+      },
+      "chunk_id": {
+        "title": "Chunk Id",
+        "type": "string"
+      },
+      "chunk_index": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Chunk Index",
+        "type": "integer"
+      },
+      "title": {
+        "title": "Title",
+        "type": "string"
+      },
+      "content": {
+        "title": "Content",
+        "type": "string"
+      },
+      "page_start": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page Start"
+      },
+      "page_end": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Page End"
+      },
+      "cell_range": {
+        "default": "",
+        "title": "Cell Range",
+        "type": "string"
+      },
+      "table_id": {
+        "default": "",
+        "title": "Table Id",
+        "type": "string"
+      },
+      "source": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "schema_version": {
+        "const": "knowledge.evidence.v2",
+        "default": "knowledge.evidence.v2",
+        "title": "Schema Version",
+        "type": "string"
+      },
+      "evidence_id": {
+        "pattern": "^[a-f0-9]{64}$",
+        "title": "Evidence Id",
+        "type": "string"
+      },
+      "dependency": {
+        "$ref": "#/$defs/Dependency"
+      },
+      "source_url": {
+        "default": "",
+        "title": "Source Url",
+        "type": "string"
+      },
+      "score": {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "title": "Score",
+        "type": "number"
+      },
+      "retrieval_query": {
+        "title": "Retrieval Query",
+        "type": "string"
+      },
+      "retrieval_mode": {
+        "title": "Retrieval Mode",
+        "type": "string"
+      },
+      "retrieval_attempt": {
+        "default": 1,
+        "maximum": 2,
+        "minimum": 1,
+        "title": "Retrieval Attempt",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "doc_id",
+      "chunk_id",
+      "title",
+      "content",
+      "source",
+      "evidence_id",
+      "dependency",
+      "score",
+      "retrieval_query",
+      "retrieval_mode"
+    ],
+    "title": "EvidenceV2",
+    "type": "object"
+  },
+  "QueryPlan": {
+    "$defs": {
+      "AuthorizedManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "const": "knowledge.authorized_manifest.v1",
+            "default": "knowledge.authorized_manifest.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "manifest_id": {
+            "minLength": 1,
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "actor_user_id": {
+            "minLength": 1,
+            "title": "Actor User Id",
+            "type": "string"
+          },
+          "tenant_id": {
+            "minLength": 1,
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "expires_at_ms": {
+            "minimum": 1,
+            "title": "Expires At Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "manifest_id",
+          "actor_user_id",
+          "tenant_id",
+          "sources",
+          "expires_at_ms"
+        ],
+        "title": "AuthorizedManifest",
+        "type": "object"
+      },
+      "QueryIntent": {
+        "description": "Stable intent categories supported by the CP2 policy layer.",
+        "enum": [
+          "knowledge_qa",
+          "document_search",
+          "summarization",
+          "comparison",
+          "casual_chat",
+          "system_help",
+          "unsupported"
+        ],
+        "title": "QueryIntent",
+        "type": "string"
+      },
+      "SourceRef": {
+        "additionalProperties": false,
+        "properties": {
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "knowledge_base_id": {
+            "title": "Knowledge Base Id",
+            "type": "string"
+          },
+          "source_scope": {
+            "enum": [
+              "enterprise",
+              "personal",
+              "attachment"
+            ],
+            "title": "Source Scope",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "document_id": {
+            "title": "Document Id",
+            "type": "string"
+          },
+          "document_version_id": {
+            "title": "Document Version Id",
+            "type": "string"
+          },
+          "content_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "projection_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Projection Hash",
+            "type": "string"
+          },
+          "parse_run_id": {
+            "title": "Parse Run Id",
+            "type": "string"
+          },
+          "manifest_id": {
+            "title": "Manifest Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "expires_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At Ms"
+          },
+          "attachment_context_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Attachment Context Id"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "knowledge_base_id",
+          "source_scope",
+          "owner_user_id",
+          "document_id",
+          "document_version_id",
+          "content_hash",
+          "projection_hash",
+          "parse_run_id",
+          "manifest_id",
+          "version"
+        ],
+        "title": "SourceRef",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Frozen output contract produced by Query Understanding.",
+    "properties": {
+      "original_query": {
+        "title": "Original Query",
+        "type": "string"
+      },
+      "standalone_query": {
+        "title": "Standalone Query",
+        "type": "string"
+      },
+      "intent": {
+        "$ref": "#/$defs/QueryIntent",
+        "default": "knowledge_qa"
+      },
+      "intent_confidence": {
+        "default": 1.0,
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "title": "Intent Confidence",
+        "type": "number"
+      },
+      "is_follow_up": {
+        "default": false,
+        "title": "Is Follow Up",
+        "type": "boolean"
+      },
+      "is_clarification_reply": {
+        "default": false,
+        "title": "Is Clarification Reply",
+        "type": "boolean"
+      },
+      "needs_clarification": {
+        "default": false,
+        "title": "Needs Clarification",
+        "type": "boolean"
+      },
+      "clarification_question": {
+        "default": "",
+        "title": "Clarification Question",
+        "type": "string"
+      },
+      "ambiguity_reason": {
+        "default": "",
+        "title": "Ambiguity Reason",
+        "type": "string"
+      },
+      "sub_queries": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Sub Queries",
+        "type": "array"
+      },
+      "filters": {
+        "additionalProperties": true,
+        "title": "Filters",
+        "type": "object"
+      },
+      "authorized_manifest": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/AuthorizedManifest"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "original_query",
+      "standalone_query"
+    ],
+    "title": "QueryPlan",
+    "type": "object"
+  }
+}

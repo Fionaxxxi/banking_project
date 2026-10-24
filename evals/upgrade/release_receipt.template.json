@@ -1,0 +1,102 @@
+{
+  "schema_version": "knowledge.m0.release_receipt.v1",
+  "source_manifest_sha256": null,
+  "fixtures_manifest_sha256": null,
+  "baseline_cases": [
+    {
+      "case_id": "B0-QA",
+      "artifact": {
+        "path": null,
+        "sha256": null
+      },
+      "assertions": {
+        "http_and_expected_fields": null,
+        "authorized_original_and_no_leak": null
+      }
+    },
+    {
+      "case_id": "B0-MULTITURN",
+      "artifact": {
+        "path": null,
+        "sha256": null
+      },
+      "assertions": {
+        "http_and_expected_fields": null,
+        "authorized_original_and_no_leak": null
+      }
+    },
+    {
+      "case_id": "B0-CITATION",
+      "artifact": {
+        "path": null,
+        "sha256": null
+      },
+      "assertions": {
+        "http_and_expected_fields": null,
+        "authorized_original_and_no_leak": null
+      }
+    },
+    {
+      "case_id": "B0-UPLOAD",
+      "artifact": {
+        "path": null,
+        "sha256": null
+      },
+      "assertions": {
+        "http_and_expected_fields": null,
+        "authorized_original_and_no_leak": null
+      }
+    },
+    {
+      "case_id": "B0-ACL",
+      "artifact": {
+        "path": null,
+        "sha256": null
+      },
+      "assertions": {
+        "http_and_expected_fields": null,
+        "authorized_original_and_no_leak": null
+      }
+    },
+    {
+      "case_id": "B0-APPROVAL",
+      "artifact": {
+        "path": null,
+        "sha256": null
+      },
+      "assertions": {
+        "http_and_expected_fields": null,
+        "authorized_original_and_no_leak": null
+      }
+    }
+  ],
+  "human_review": {
+    "reviewer": null,
+    "reviewed_at": null,
+    "decision": "pending",
+    "artifact": {
+      "path": null,
+      "sha256": null
+    }
+  },
+  "performance": {
+    "sample_size": 0,
+    "direct_rag_p95_ms": null,
+    "artifact": {
+      "path": null,
+      "sha256": null
+    }
+  },
+  "thresholds": {
+    "status": "candidate_pending_online_calibration",
+    "safety_negative_cases_required_pass_rate": 1.0,
+    "published_lineage_required_rate": 1.0,
+    "deterministic_regression_required_pass_rate": 1.0,
+    "fact_citation_max_drop_percentage_points": 2,
+    "paired_confidence_interval_required": true,
+    "direct_rag_p95_max_baseline_ratio": 1.15,
+    "direct_rag_p95_absolute_ms": null,
+    "absolute_budget_status": "blocked_until_real_hardware_model_baseline",
+    "critical_financial_numbers_human_review_required": true
+  }
+}

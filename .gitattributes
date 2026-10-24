@@ -1,0 +1,8 @@
+# Preserve binary fixture bytes and PDF cross-reference offsets on Windows.
+*.pdf -text -diff
+*.docx -text -diff
+*.xlsx -text -diff
+*.png -text -diff
+*.jpg -text -diff
+*.jpeg -text -diff
+*.zip -text -diff

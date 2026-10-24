@@ -12,6 +12,8 @@ class PermissionStore:
         with sqlite3.connect(self.path) as db:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, name TEXT NOT NULL, department_id TEXT, active INTEGER NOT NULL DEFAULT 1);
+            CREATE TABLE IF NOT EXISTS tenant_users (tenant_id TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, department_id TEXT, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(tenant_id,user_id));
+            INSERT OR IGNORE INTO tenant_users SELECT 'default',user_id,name,department_id,active FROM users;
             CREATE TABLE IF NOT EXISTS departments (department_id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT);
             CREATE TABLE IF NOT EXISTS documents (doc_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'default', title TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS document_acl (doc_id TEXT NOT NULL, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, PRIMARY KEY(doc_id, subject_type, subject_id));
@@ -37,7 +39,7 @@ class PermissionStore:
         with sqlite3.connect(self.path) as db:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute(sql, args).fetchall()]
-    def users(self, tenant_id="default"): return self._all("SELECT user_id,name,department_id,active FROM users")
+    def users(self, tenant_id="default"): return self._all("SELECT user_id,name,department_id,active FROM tenant_users WHERE tenant_id=?", (tenant_id,))
     def departments(self, tenant_id="default"): return self._all("SELECT department_id,name,parent_id FROM departments")
     def tenant_documents(self, tenant_id):
         return self._all(
@@ -54,10 +56,10 @@ class PermissionStore:
             tuple(normalized),
         )
     def user_department(self, user_id, tenant_id="default"):
-        rows = self._all("SELECT department_id FROM users WHERE user_id=? AND active=1", (user_id,))
+        rows = self._all("SELECT department_id FROM tenant_users WHERE tenant_id=? AND user_id=? AND active=1", (tenant_id,user_id))
         return rows[0].get("department_id") if rows else None
     def upsert_user(self, user_id, name, department_id=None, active=True, tenant_id="default"):
-        with sqlite3.connect(self.path) as db: db.execute("INSERT INTO users VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,department_id=excluded.department_id,active=excluded.active", (user_id,name,department_id,int(active)))
+        with sqlite3.connect(self.path) as db: db.execute("INSERT INTO tenant_users VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,user_id) DO UPDATE SET name=excluded.name,department_id=excluded.department_id,active=excluded.active", (tenant_id,user_id,name,department_id,int(active)))
     def upsert_department(self, department_id, name, parent_id=None, tenant_id="default"):
         with sqlite3.connect(self.path) as db: db.execute("INSERT INTO departments VALUES(?,?,?) ON CONFLICT(department_id) DO UPDATE SET name=excluded.name,parent_id=excluded.parent_id", (department_id,name,parent_id))
     def set_document_acl(self, doc_id, tenant_id, title, visibility, subject_ids=()):
@@ -108,8 +110,9 @@ class PermissionStore:
             db.execute("DELETE FROM documents WHERE doc_id=?", (doc_id,))
     def allowed_doc_ids(self, user_id, tenant_id):
         docs = self._all("SELECT doc_id FROM documents WHERE tenant_id=?", (tenant_id,))
-        if not docs: return None  # compatibility until documents are registered in ACL store
-        user = self._all("SELECT department_id FROM users WHERE user_id=? AND active=1", (user_id,))
+        if not docs: return set()
+        user = self._all("SELECT department_id FROM tenant_users WHERE tenant_id=? AND user_id=? AND active=1", (tenant_id,user_id))
+        if not user:return set()
         dept = user[0].get("department_id") if user else None
         rows = self._all("SELECT DISTINCT d.doc_id FROM documents d JOIN document_acl a ON a.doc_id=d.doc_id WHERE d.tenant_id=? AND (a.subject_type='all' OR (a.subject_type='user' AND a.subject_id=?) OR (a.subject_type='department' AND a.subject_id=?))", (tenant_id,user_id,dept or ""))
         return {row["doc_id"] for row in rows}
@@ -123,13 +126,14 @@ class PermissionStore:
         if not documents:
             return False
         if tenant_admin:
-            return True
+            return bool(self._all("SELECT 1 FROM tenant_users WHERE tenant_id=? AND user_id=? AND active=1", (tenant_id,user_id)))
         allowed = self.allowed_doc_ids_fail_closed(user_id, tenant_id)
         return allowed is not None and doc_id in allowed
 
     def allowed_doc_ids_fail_closed(self, user_id, tenant_id, *, tenant_admin=False):
         """Permission lookup variant for production callers: database errors deny all."""
         try:
+            if not self._all('SELECT 1 FROM tenant_users WHERE tenant_id=? AND user_id=? AND active=1',(tenant_id,user_id)):return set()
             if tenant_admin:
                 return {row["doc_id"] for row in self.tenant_documents(tenant_id)}
             return self.allowed_doc_ids(user_id, tenant_id)

@@ -73,4 +73,13 @@ class IntentPolicyRouter:
     }
     def route(self, query_plan: QueryPlan) -> IntentPolicy:
         """Return the fixed policy for the plan's validated intent."""
-        return self._POLICIES[query_plan.intent]
+        policy=self._POLICIES[query_plan.intent]
+        import os,re
+        if policy.max_tool_calls and any(os.getenv(k,'false')=='true' for k in ('KNOWLEDGE_WIKI_ENTERPRISE_ONLINE','KNOWLEDGE_WIKI_PERSONAL_ONLINE')) and re.search(r'\b(?:overview|across documents|alias|synonym|wiki)\b|跨文档|别名|概览',query_plan.original_query,re.I):
+            policy=policy.model_copy(update={'candidate_tools':(*policy.candidate_tools,'wiki_search','wiki_read_page','wiki_read_sources','wiki_search_evidence')})
+        if os.getenv('KNOWLEDGE_MULTIMODAL_ENABLED','false').lower()!='true' or not policy.max_tool_calls:return policy
+        query=query_plan.original_query
+        additional=[]
+        if re.search(r'\b(?:accepted|reviewed|table)\s+cells?\b|单元格',query,re.I):additional+=['query_table_cells','calculate_from_evidence']
+        if re.search(r'\b(?:analy[sz]e|inspect|interpret|describe)\b.{0,60}\b(?:image|chart|visual|region)\b|(?:分析|解读).{0,20}(?:图表|图片|区域)',query,re.I):additional+=['inspect_document_region']
+        return policy.model_copy(update={'candidate_tools':tuple(dict.fromkeys((*policy.candidate_tools,*additional)))}) if additional else policy

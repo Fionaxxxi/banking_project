@@ -38,6 +38,9 @@ def _document_access(doc_id: str) -> tuple[dict, bool]:
 
     context = current_access_context.get()
     admin = _is_admin()
+    from agent.knowledge.runtime import enabled,catalog
+    if enabled():
+        with catalog().transaction() as cur:catalog().version(cur,context,doc_id)
     if not permission_store.can_access_document(
         context.user_id, context.tenant_id, doc_id, tenant_admin=admin
     ):
@@ -63,11 +66,26 @@ def list_knowledge_documents(
     context = current_access_context.get()
     admin = _is_admin()
     registered = permission_store.tenant_documents(context.tenant_id)
-    allowed = None if admin else permission_store.allowed_doc_ids_fail_closed(
-        context.user_id, context.tenant_id
-    )
-    visible_rows = registered if admin else [row for row in registered if row["doc_id"] in (allowed or set())]
+    allowed = permission_store.allowed_doc_ids_fail_closed(context.user_id, context.tenant_id,tenant_admin=admin)
+    visible_rows = [row for row in registered if row["doc_id"] in (allowed or set())]
+    from agent.knowledge.runtime import enabled,catalog
+    catalog_versions={};catalog_acl=[]
+    if enabled():
+        from agent.knowledge.models import SourceSelection
+        approved={source['document_id'] for source in catalog().authorize(context,SourceSelection())}
+        visible_rows=[]
+        with catalog().transaction() as cur:
+            for did in sorted(approved):
+                try:doc,kb,version=catalog().version(cur,context,did)
+                except HTTPException as exc:
+                    if exc.status_code==404:continue
+                    raise
+                visible_rows.append({'doc_id':did,'tenant_id':context.tenant_id,'title':doc['title']})
+                catalog_versions[did]=(kb,version)
+            cur.execute('SELECT doc_id,subject_type,subject_id FROM knowledge_document_acl WHERE tenant_id=%s AND doc_id=ANY(%s)',(context.tenant_id,list(approved)))
+            catalog_acl=cur.fetchall()
     acl_rows = permission_store.document_acl_entries(row["doc_id"] for row in visible_rows)
+    acl_rows.extend(catalog_acl)
     acl_by_doc: dict[str, list[dict]] = {}
     for row in acl_rows:
         acl_by_doc.setdefault(row["doc_id"], []).append(row)
@@ -76,6 +94,10 @@ def list_knowledge_documents(
     items = []
     for row in visible_rows:
         document = load_document(row["doc_id"]) or {}
+        version_info=catalog_versions.get(row['doc_id'])
+        if version_info and version_info[1]['collection_name']!='doc_chunks':
+            kb,version=version_info
+            document={'title':row['title'],'source_url':f"/api/knowledge/documents/{row['doc_id']}/versions/{version['version_id']}/source",'metadata':{'source_type':'upload','uploaded_by':kb['owner_id'],'filename':version['filename']}}
         metadata = document.get("metadata") or {}
         kind = _source_type(document)
         uploaded_by = str(metadata.get("uploaded_by") or "")
@@ -114,13 +136,13 @@ def list_knowledge_documents(
             "filename": filename,
             "source_type": kind,
             "source_url": str(document.get("source_url") or document.get("address") or ""),
-            "chunk_count": len(document.get("chunks") or []),
+            "chunk_count": version_info[1]['chunk_count'] if version_info else len(document.get("chunks") or []),
             "block_count": len(document.get("content_blocks") or []),
             "uploaded_by": uploaded_by if admin or is_own_upload else "",
             "is_own_upload": is_own_upload,
             "visibility": visibility,
             "access_reason": access_reason,
-            "can_open_source": _resolve_source_path(row["doc_id"], document) is not None,
+            "can_open_source": bool(version_info) or _resolve_source_path(row["doc_id"], document) is not None,
             "acl_entries": entries if admin else [],
         })
     items.sort(key=lambda item: (not item["is_own_upload"], item["title"].casefold(), item["doc_id"]))
@@ -150,6 +172,11 @@ def list_knowledge_documents(
 
 @router.get("/{doc_id}")
 def view_document(doc_id: str):
+    from agent.knowledge.runtime import enabled
+    if enabled():
+        from agent.api.knowledge_routes import document
+        result=document(doc_id)
+        return {**result,'doc_id':doc_id,'source_url':f"/api/knowledge/documents/{doc_id}/versions/{result['source']['document_version_id']}/source",'metadata':{},'content_truncated':len(result['content'])>=200000}
     document, _admin = _document_access(doc_id)
     content = str(document.get("content") or "")
     return {
@@ -186,6 +213,11 @@ def _resolve_source_path(doc_id: str, document: dict) -> Path | None:
 
 @router.get("/{doc_id}/source")
 def view_document_source(doc_id: str):
+    from agent.knowledge.runtime import enabled,catalog
+    if enabled():
+        from agent.api.knowledge_routes import source
+        with catalog().transaction() as cur:_,_,version=catalog().version(cur,current_access_context.get(),doc_id)
+        return source(doc_id,version['version_id'])
     document, _admin = _document_access(doc_id)
     source_path = _resolve_source_path(doc_id, document)
     if source_path is None and os.getenv("DATABASE_URL", ""):
@@ -219,6 +251,9 @@ async def upload_document(
     subject_ids: str = Form(""),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    from agent.knowledge.runtime import enabled
+    if enabled():
+        raise HTTPException(409,'use_explicit_knowledge_library_upload')
     if visibility not in {"all", "users", "departments"}:
         raise HTTPException(status_code=400, detail="invalid visibility")
     context = current_access_context.get()

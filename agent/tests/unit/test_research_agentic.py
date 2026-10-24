@@ -6,6 +6,33 @@ from agent.research.planner import ResearchPlanner
 from agent.research.schemas import ResearchRequest, TaskStatus
 
 
+def test_english_fallback_discloses_extract_and_keeps_evidence(monkeypatch):
+    monkeypatch.setenv('RESEARCH_LLM_REPORT_ENABLED','false')
+    app=ResearchApplication(evidence_store=EvidenceStore())
+    job=app.create(ResearchRequest(query='Explain the FINOS CDM purpose',require_approval=False))
+    task=job.plan.tasks[0];task.question='What is CDM?'
+    job.plan.tasks=[task]
+    item=app.evidence_store.create(job.research_id,task.task_id,'doc://finos','CDM is a machine-executable financial trade blueprint.')
+    task.evidence_ids=[item.evidence_id];job.evidence_ids=[item.evidence_id]
+    result=app._write_report(job)
+    assert 'Model synthesis was unavailable' in result
+    assert f'[Evidence {item.evidence_id}]' in result and 'doc://finos' in result
+    import re
+    assert not re.search(r'[\u4e00-\u9fff]',result)
+
+
+def test_english_report_without_evidence_markers_is_rejected(monkeypatch):
+    import pytest
+    app=ResearchApplication(evidence_store=EvidenceStore())
+    job=app.create(ResearchRequest(query='Explain the FINOS CDM purpose',require_approval=False))
+    task=job.plan.tasks[0]
+    item=app.evidence_store.create(job.research_id,task.task_id,'doc://finos','Financial trade blueprint.')
+    task.evidence_ids=[item.evidence_id];job.evidence_ids=[item.evidence_id]
+    monkeypatch.setattr('agent.llm.llm_client.LLMClient.chat',lambda self,messages,**kwargs:{'content':'# Report\n## Findings\n'+('Unsupported text. '*50)})
+    with pytest.raises(ValueError,match='citation'):
+        app._write_report_with_llm(job)
+
+
 def test_llm_planner_builds_bounded_executable_dag(monkeypatch):
     monkeypatch.setenv("RESEARCH_LLM_PLANNING_ENABLED", "true")
     payload = {

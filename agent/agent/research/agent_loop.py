@@ -26,7 +26,7 @@ class ResearchTaskAgent:
         self.registry = ToolRegistry()
         self.adapter = ToolRegistryAdapter(self.registry)
         model = os.getenv("RESEARCH_MODEL", "").strip() or None
-        self.llm = LLMClient(model=model, enable_thinking=False)
+        self.llm = LLMClient(model=model)
         self.max_steps = max(1, min(int(os.getenv("RESEARCH_AGENT_MAX_STEPS", "4")), 8))
 
     async def run(self, job, task) -> list[str]:
@@ -45,7 +45,13 @@ class ResearchTaskAgent:
 
     def _run_sync(self, job, task, context: AccessContext) -> list[str]:
         allowed_names = [name for name in task.planned_tools if self.registry.get_tool(name)]
+        from .resources import active_budget
+        if active_budget.get() is not None:
+            allowed_names = [n for n in allowed_names if n in {'search_documents','get_document','search_tables','wiki_search','wiki_read_page','wiki_read_sources','wiki_search_evidence','query_table_cells','calculate_from_evidence','inspect_document_region'}]
         if not allowed_names:
+            if active_budget.get() is not None:
+                # Never add a tool that was absent from the approved plan.
+                return []
             allowed_names = ["search_documents"]
         schemas = [schema for schema in self.registry.get_tool_schemas() if schema.get("function", {}).get("name") in allowed_names]
         prior = self._prior_evidence(job, task)
@@ -74,6 +80,8 @@ class ResearchTaskAgent:
             try:
                 response = self.llm.chat(messages, tools=schemas, max_tokens=1600, temperature=0.1)
             except Exception as exc:
+                from .resources import BudgetExceeded
+                if isinstance(exc, BudgetExceeded): raise
                 logger.warning(
                     "[RESEARCH_AGENT_LOOP_FALLBACK] research_id=%s task_id=%s error=%s",
                     job.research_id, task.task_id, exc.__class__.__name__,
@@ -99,6 +107,11 @@ class ResearchTaskAgent:
                     access_context=context,
                 )
                 calls_used += 1
+                if name=='inspect_document_region' and result.success and result.data:
+                    from .visual_observations import await_observation
+                    observation=await_observation(result.data)
+                    job.vision_observations.append(observation)
+                    result.data=dict(result.data,derived_observation=observation,citation_authority=False)
                 task.tool_trace.append({
                     "step": step, "tool": name, "success": result.success,
                     "elapsed_ms": result.elapsed_ms, "evidence_count": len(result.evidence),
@@ -133,12 +146,25 @@ class ResearchTaskAgent:
 
     def _persist_result(self, job, task, tool_name, result) -> list[str]:
         ids = []
+        for item in result.structured_evidence:
+            payload=item.model_dump(mode='json')
+            sources=payload.get('sources') or [payload['source']]
+            derived=payload['evidence_kind']=='calculation'
+            evidence=self.evidence_store.create(job.research_id,task.task_id,
+                'evidence://'+payload['evidence_id'],json.dumps(payload,ensure_ascii=False),
+                title=payload['evidence_kind'],source_type='derived' if derived else 'document',
+                metadata={'tool':tool_name,'dependencies':sources,'structured_evidence':payload,
+                          'citation_authority':not derived})
+            job.evidence_payloads[evidence.evidence_id]=evidence.model_dump(mode='json')
+            ids.append(evidence.evidence_id)
         for item in result.evidence:
             evidence = self.evidence_store.create(
                 job.research_id, task.task_id,
                 item.source_url or f"document://{item.doc_id}", item.content,
                 title=item.title, source_type="web" if item.retrieval_mode == "web" else "document",
-                metadata={"doc_id": item.doc_id, "chunk_id": item.chunk_id, "score": item.score, "tool": tool_name},
+                metadata={"doc_id": item.doc_id, "chunk_id": item.chunk_id, "score": item.score, "tool": tool_name,
+                          "source":item.source.model_dump(mode='json') if item.source else None,
+                          "source_regions":[r.model_dump(mode='json') for r in item.source_regions]},
             )
             job.evidence_payloads[evidence.evidence_id] = evidence.model_dump(mode="json")
             ids.append(evidence.evidence_id)

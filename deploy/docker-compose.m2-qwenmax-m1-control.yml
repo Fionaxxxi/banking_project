@@ -1,0 +1,12 @@
+# Acceptance control only: immutable accepted M1 source mounted into existing Agent.
+# Never include this override in normal startup. No working source is replaced.
+services:
+  agent:
+    environment:
+      KNOWLEDGE_PARSE_V2_ENABLED: "false"
+    volumes:
+      - ../.tmp/m2-m1-control/agent:/app/agent:ro
+      - ../.tmp/m2-m1-control/toolset:/app/toolset:ro
+      - ../.tmp/m2-m1-control/data-pipeline:/app/data-pipeline:ro
+      - ../.tmp/m2-m1-control/data-persistence/storage:/app/data-persistence/storage:ro
+      - ../.tmp/m2-m1-control/data-persistence/services:/app/data-persistence/services:ro

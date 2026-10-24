@@ -107,12 +107,15 @@ def chunk_from_blocks(
         for group in groups:
             text = "\n\n".join(block.to_markdown() for block in group if block.to_markdown())
             if text:
-                _append_chunk(chunks, doc_id, section, text, parent_text, "semantic")
+                _append_chunk(chunks, doc_id, section, text, parent_text, "semantic",
+                    page_start=min((b.page_number for b in group if b.page_number), default=None),
+                    page_end=max((b.page_number for b in group if b.page_number), default=None))
         for table in tables:
             for text, cell_range in _table_chunks(table, chunk_size):
                 _append_chunk(
                     chunks, doc_id, section, text, parent_text, "table",
                     table_id=table.table_id, cell_range=cell_range,
+                    metadata={"source_cell_range": table.metadata.get("source_cell_range", "")},
                     page_start=table.page_number, page_end=table.page_number,
                 )
     _link_neighbors(chunks)
@@ -140,6 +143,16 @@ def _build_sections(blocks: list[ContentBlock], doc_id: str) -> list[dict]:
             current = {
                 "parent_id": f"{doc_id}::root", "heading": "",
                 "section_path": list(block.section_path), "blocks": [],
+            }
+            sections.append(current)
+        if (block.page_number is not None and current["blocks"]
+                and current["blocks"][-1].page_number not in (None, block.page_number)):
+            # Parent expansion must not substitute an earlier page's table
+            # headers/periods for a matched financial row on this page.
+            current = {
+                "parent_id": f"{doc_id}::page:{block.page_number}::{len(sections)}",
+                "heading": current["heading"],
+                "section_path": list(current["section_path"]), "blocks": [],
             }
             sections.append(current)
         current["blocks"].append(block)
@@ -204,6 +217,26 @@ def _table_chunks(block: ContentBlock, max_chars: int) -> list[tuple[str, str]]:
             group = candidate
     if group:
         result.append((_render_table(headers, group), block.cell_range or f"R{start}:R{len(rows)}"))
+    if block.metadata.get("sheet_name"):
+        context_rows = 6 if sum(bool(h.strip()) for h in headers) < 2 else 0
+        opening = _render_table(headers, rows[:context_rows]) if context_rows else ""
+        located = []
+        for text, span in result:
+            match = re.fullmatch(r"R(\d+):R(\d+)", span)
+            selected = [c for c in block.cells if match and int(match[1]) <= c.row_index <= int(match[2])]
+            if selected:
+                span = selected[0].cell_range + ":" + selected[-1].cell_range.rsplit("!", 1)[-1]
+            if context_rows:
+                context_cells = [c for c in block.cells if c.row_index <= context_rows]
+                if context_cells:
+                    context_span = context_cells[0].cell_range + ":" + context_cells[-1].cell_range.rsplit("!", 1)[-1]
+                    span = context_span + "; " + span
+                text = "Worksheet opening rows (source context):\n" + opening + "\n\nMatched rows:\n" + text
+            header_span = block.metadata.get("header_cell_range")
+            if header_span:
+                span = header_span + "; " + span
+            located.append((text, span))
+        result = located
     return result
 
 
