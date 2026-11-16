@@ -1,11 +1,11 @@
-# M6 starts in direct retrieval mode. Enable each scope only after its receipt.
+# Wiki navigation enabled after M6 receipt validation and owner activation.
 services:
   agent:
     environment: &m6_flags
       WIKI_LLM_ENABLE_THINKING: "false"
       WIKI_LLM_TIMEOUT_SECONDS: "120"
-      KNOWLEDGE_WIKI_ENTERPRISE_ONLINE: ${M6_ENTERPRISE_ONLINE:-false}
-      KNOWLEDGE_WIKI_PERSONAL_ONLINE: ${M6_PERSONAL_ONLINE:-false}
+      KNOWLEDGE_WIKI_ENTERPRISE_ONLINE: ${M6_ENTERPRISE_ONLINE:-true}
+      KNOWLEDGE_WIKI_PERSONAL_ONLINE: ${M6_PERSONAL_ONLINE:-true}
       KNOWLEDGE_MEMORY_V5_ENABLED: ${M6_PERSONAL_MEMORY:-false}
       KNOWLEDGE_RESEARCH_V5_ENABLED: ${M6_RESEARCH_ONLINE:-false}
   research-worker:
